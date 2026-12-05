@@ -28,7 +28,7 @@ test("loading, version, compact labels, unpin and nine new real fonts", async ({
   release();
   await expect(page.locator(".notebook-editor")).toBeVisible();
   await expect(page.locator(".workspace .environment-badge")).toHaveCount(0);
-  await expect(page.getByLabel("应用版本")).toHaveText("Ver 1.1.1119d");
+  await expect(page.getByLabel("应用版本")).toHaveText("Ver 1.1.1204");
   await page.screenshot({ path: testInfo.outputPath("workspace-version.png") });
   await expect(page.locator('.breadcrumbs [aria-current="page"]')).toHaveText("A".repeat(60) + "...");
   await expect(page.locator('.breadcrumbs [aria-current="page"]')).toHaveAttribute("title", "A".repeat(70));
@@ -91,8 +91,10 @@ test("slow saves serialize, 10-second autosave and genuine external conflicts re
     active--; await route.fulfill({ response });
   });
   await editor.fill("First save 字体");
-  await page.keyboard.press("Control+s");
+  const save = page.locator(".editor-actions").getByRole("button", { name: "保存", exact: true });
+  await save.click();
   await expect.poll(() => statuses.length).toBe(1);
+  await expect(save).toBeDisabled();
   await editor.click(); await page.keyboard.press("Control+a");
   await page.getByRole("combobox", { name: "字体", exact: true }).selectOption("var(--font-merriweather), serif");
   await editor.click(); await page.keyboard.press("Control+End"); await page.keyboard.type(" newer edits");
@@ -122,10 +124,45 @@ test("slow saves serialize, 10-second autosave and genuine external conflicts re
   await expect(page.getByText("检测到版本冲突", { exact: true })).toHaveCount(0);
   const beforeRemote = (await (await page.request.get(`/api/pages/${note.id}`)).json()).page;
   expect((await page.request.patch(`/api/pages/${note.id}`, { headers, data: { version: beforeRemote.version, title: "Changed on another device" } })).ok()).toBeTruthy();
-  await editor.click(); await page.keyboard.type(" local conflict draft"); await page.keyboard.press("Control+s");
+  await editor.click(); await page.keyboard.type(" local conflict draft"); await save.click();
   await expect(page.getByText("检测到版本冲突", { exact: true })).toBeVisible();
+  await expect(save).toBeDisabled();
   const remote = (await (await page.request.get(`/api/pages/${note.id}`)).json()).page;
   expect(remote.title).toBe("Changed on another device");
   expect(remote.content).not.toContain("local conflict draft");
   await writeFile(testInfo.outputPath("save-coordination.json"), JSON.stringify({ maximum, versions, statuses, genuineConflictStatus: statuses.at(-1) }, null, 2));
+});
+
+test("manual save works in every autosave mode and retries failures without losing edits", async ({ page, baseURL }) => {
+  const { note, headers } = await createNote(page, baseURL!);
+  for (const mode of ["realtime", "60s", "300s", "600s", "off"]) {
+    expect((await page.request.patch("/api/settings", { headers, data: { autoSaveMode: mode } })).ok()).toBe(true);
+    await page.goto(`/app?page=${note.id}`);
+    const editor = page.locator(".notebook-editor");
+    const save = page.locator(".editor-actions").getByRole("button", { name: "保存", exact: true });
+    await expect(editor).toBeVisible();
+    await expect(save).toBeVisible();
+    await expect(save).toBeDisabled();
+    await editor.fill(`Manual save with ${mode}`);
+    await page.getByLabel("页面标题", { exact: true }).fill(`Title ${mode}`);
+    if (mode === "off") {
+      await page.route(`**/api/pages/${note.id}`, (route) => route.request().method() === "PATCH"
+        ? route.fulfill({ status: 503, json: { error: "暂时无法保存" } }) : route.continue());
+      await save.click();
+      await expect(page.locator(".save-error")).toBeVisible();
+      await expect(editor).toHaveText(`Manual save with ${mode}`);
+      expect(await page.evaluate((id) => localStorage.getItem(`cloud-notebook-draft:${id}`), note.id)).toContain(`Manual save with ${mode}`);
+      await expect(save).toBeEnabled();
+      await page.unroute(`**/api/pages/${note.id}`);
+    }
+    await save.click();
+    await expect(page.locator(".save-saved")).toBeVisible();
+    await expect(save).toBeDisabled();
+    const stored = (await (await page.request.get(`/api/pages/${note.id}`)).json()).page;
+    expect(stored.content).toContain(`Manual save with ${mode}`);
+    expect(stored.title).toBe(`Title ${mode}`);
+    expect(await page.evaluate((id) => localStorage.getItem(`cloud-notebook-draft:${id}`), note.id)).toBeNull();
+  }
+  await page.reload();
+  await expect(page.locator(".notebook-editor")).toHaveText("Manual save with off");
 });

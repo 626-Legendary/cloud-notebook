@@ -17,7 +17,9 @@
   --pages-surface: #f4f4f2;
   --workspace-surface: #f8f8f7;
   --paper-surface: #ffffff;
+  --editor-chrome-surface: #f6f6f5;
   --modal-surface: #f6f5f3;
+  --document-font-size: 18px;
   --ui-text-secondary: #666a70;
   --ui-text-muted: #6b7280;
   --ui-text-success: #4d765b;
@@ -42,6 +44,7 @@
   --pages-surface: #22252a;
   --workspace-surface: #181a1e;
   --paper-surface: #25282d;
+  --editor-chrome-surface: #22252a;
   --modal-surface: #25282d;
   --ui-text-secondary: #a3a8b0;
   --ui-text-muted: #a8b1bc;
@@ -265,7 +268,7 @@ a {
 .workspace {
   height: 100dvh;
   display: grid;
-  grid-template-columns: 260px var(--pages-panel-width, 300px) minmax(0, 1fr);
+  grid-template-columns: 285px var(--pages-panel-width, 300px) minmax(0, 1fr);
   overflow: hidden;
   transition: grid-template-columns .18s ease;
 }
@@ -927,11 +930,25 @@ a {
 }
 
 .editor-topbar {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
   min-height: 54px;
-  border-bottom: 1px solid hsl(var(--border));
-  padding: 0 22px;
-  justify-content: space-between;
-  gap: 12px;
+  padding: 6px 22px;
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+  gap: 0;
+  background: var(--editor-chrome-surface);
+}
+
+.editor-topbar::after {
+  content: "";
+  position: absolute;
+  inset: auto 16px 0;
+  height: 1px;
+  background: hsl(var(--border));
+  pointer-events: none;
 }
 
 .breadcrumbs {
@@ -1012,6 +1029,13 @@ a {
 .header-action {
   min-height: 34px;
   font-size: var(--ui-secondary);
+}
+
+.header-action:disabled {
+  opacity: .45;
+  cursor: default;
+  background: transparent;
+  color: var(--ui-text-secondary);
 }
 
 .theme-toggle {
@@ -1160,7 +1184,7 @@ a {
   margin-inline: auto;
   outline: 0;
   line-height: 1.8;
-  font-size: 16px;
+  font-size: var(--document-font-size);
   overflow-wrap: anywhere;
   min-height: 55vh;
   color: hsl(var(--foreground));
@@ -1415,6 +1439,7 @@ a {
   border: 0;
   padding: 0;
   flex-wrap: wrap;
+  background: var(--editor-chrome-surface);
 }
 
 .toolbar-row select {
@@ -1458,7 +1483,7 @@ a {
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  background: color-mix(in srgb, var(--paper-surface) 76%, hsl(var(--background)));
+  background: var(--editor-chrome-surface);
 }
 
 .page-find-bar {
@@ -1847,6 +1872,16 @@ a {
   justify-content: space-between;
   padding: 15px 18px;
   border-bottom: 1px solid hsl(var(--border));
+}
+
+.history-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.history-header-actions > button {
+  height: 36px;
 }
 
 .modal-footer {
@@ -2736,7 +2771,7 @@ a {
     z-index: 11;
     inset: 0 auto 0 0;
     display: flex;
-    width: min(265px, 86vw);
+    width: min(285px, 86vw);
     transform: translateX(-102%);
     transition: transform .18s ease;
     box-shadow: 15px 0 35px rgba(0, 0, 0, .1);
@@ -2765,7 +2800,7 @@ a {
   }
 
   .editor-topbar {
-    padding: 0 12px;
+    padding: 6px 12px;
   }
 
   .editor-content-wrap {
@@ -2992,7 +3027,7 @@ a {
 }
 
 .prose-print {
-  font-size: 16px;
+  font-size: var(--document-font-size);
 }
 
 .prose-print .print-page-title {
@@ -3188,7 +3223,6 @@ a {
 
 @media (max-width: 600px) {
   .editor-topbar {
-    flex-wrap: wrap;
     padding-block: 6px;
   }
 
@@ -3424,15 +3458,6 @@ a {
 .cover-file-status { min-height: 18px; overflow-wrap: anywhere; }
 
 /* Editor navigation stays on one row; appearance lives in preferences. */
-.editor-topbar {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: flex-start;
-  flex-wrap: nowrap;
-  gap: 0;
-  padding-block: 6px;
-}
 .editor-topbar-navigation-row {
   flex: 1;
   display: flex;
@@ -3564,7 +3589,7 @@ small:not(:where(.notebook-editor *, .prose-print *)), .form-dialog-field small 
 }
 
 /* Notebook landing page shares the existing cover ratio and typography tokens. */
-.workspace.notebook-home-layout { grid-template-columns: 260px minmax(0, 1fr); }
+.workspace.notebook-home-layout { grid-template-columns: 285px minmax(0, 1fr); }
 .workspace.notebook-home-layout.sidebar-collapsed { grid-template-columns: 0 minmax(0, 1fr); }
 .brand-home-link { display: flex; align-items: center; gap: 9px; flex: 1; min-width: 0; color: inherit; text-decoration: none; border-radius: 6px; }
 .brand-home-link:focus-visible, .notebook-home-card:focus-visible, .cover-crop-viewport:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }

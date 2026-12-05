@@ -1,6 +1,8 @@
 import type { Editor } from "@tiptap/core";
 import type { EditorState, Transaction } from "@tiptap/pm/state";
 
+export const DEFAULT_EDITOR_FONT_SIZE = 18;
+
 export const fontSizeSteps = [8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 28, 32, 36, 40, 48, 56, 64, 72, 80, 96] as const;
 
 export function nextFontSize(value: number, direction: -1 | 1) {
@@ -70,9 +72,8 @@ export function parseFontSize(value: unknown) {
 export function selectedFontSizeRange(state: EditorState) {
   const { from, to, empty, $from } = state.selection;
   const markType = state.schema.marks.textStyle;
-  if (!markType) return { minimum: 16, maximum: 16 };
   if (empty) {
-    const mark = markType.isInSet(state.storedMarks ?? $from.marks());
+    const mark = markType?.isInSet(state.storedMarks ?? $from.marks());
     const size = parseFontSize(mark?.attrs.fontSize) ?? defaultBlockFontSize($from.parent);
     return { minimum: size, maximum: size };
   }
@@ -80,14 +81,15 @@ export function selectedFontSizeRange(state: EditorState) {
   let maximum = Number.NEGATIVE_INFINITY;
   state.doc.nodesBetween(from, to, (node, position) => {
     if (!node.isText) return;
-    const mark = markType.isInSet(node.marks);
+    const mark = markType?.isInSet(node.marks);
     const size = parseFontSize(mark?.attrs.fontSize) ?? defaultBlockFontSize(state.doc.resolve(position).parent);
     minimum = Math.min(minimum, size);
     maximum = Math.max(maximum, size);
   });
-  return Number.isFinite(minimum) ? { minimum, maximum } : { minimum: 16, maximum: 16 };
+  const fallback = defaultBlockFontSize($from.parent);
+  return Number.isFinite(minimum) ? { minimum, maximum } : { minimum: fallback, maximum: fallback };
 }
 
 function defaultBlockFontSize(node: { type: { name: string }; attrs: Record<string, unknown> }) {
-  return node.type.name === "heading" ? ({ 1: 30, 2: 24, 3: 20 }[Number(node.attrs.level)] ?? 16) : 16;
+  return node.type.name === "heading" ? ({ 1: 30, 2: 24, 3: 20 }[Number(node.attrs.level)] ?? DEFAULT_EDITOR_FONT_SIZE) : DEFAULT_EDITOR_FONT_SIZE;
 }

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import { Schema } from "@tiptap/pm/model";
 import { EditorState, TextSelection } from "@tiptap/pm/state";
 import {
   createFontSizeAdjustment,
+  DEFAULT_EDITOR_FONT_SIZE,
   fontSizeSteps,
   nextFontSize,
   parseFontSize,
@@ -72,7 +74,7 @@ describe("font size adjustment", () => {
     expect(textNodes).toEqual([
       { text: "abc", fontSize: "18px", color: "#2563EB", bold: false },
       { text: "de", fontSize: "22px", color: null, bold: true },
-      { text: "fgh", fontSize: "18px", color: null, bold: false }
+      { text: "fgh", fontSize: "20px", color: null, bold: false }
     ]);
   });
 
@@ -116,12 +118,35 @@ describe("font size adjustment", () => {
     ] });
     const initial = EditorState.create({ schema, doc });
     const state = initial.apply(initial.tr.setSelection(TextSelection.create(doc, 1, doc.content.size - 1)));
-    expect(selectedFontSizeRange(state)).toEqual({ minimum: 16, maximum: 30 });
+    expect(selectedFontSizeRange(state)).toEqual({ minimum: 18, maximum: 30 });
     const next = state.apply(createFontSizeAdjustment(state, 1)!);
     expect(next.doc.firstChild?.firstChild?.marks[0].attrs.fontSize).toBe("32px");
-    expect(next.doc.lastChild?.firstChild?.marks[0].attrs.fontSize).toBe("18px");
+    expect(next.doc.lastChild?.firstChild?.marks[0].attrs.fontSize).toBe("20px");
     expect(next.selection.from).toBe(state.selection.from);
     expect(next.selection.to).toBe(state.selection.to);
+  });
+
+  it("reads inherited body sizes without changing stored content and matches CSS", () => {
+    const doc = schema.nodeFromJSON({ type: "doc", content: [{ type: "paragraph", content: [
+      { type: "text", text: "default" },
+      { type: "text", text: "explicit", marks: [{ type: "textStyle", attrs: { fontSize: "18px" } }] }
+    ] }] });
+    const initial = EditorState.create({ schema, doc });
+    const before = doc.toJSON();
+    expect(selectedFontSizeRange(initial)).toEqual({ minimum: 18, maximum: 18 });
+    const selected = initial.apply(initial.tr.setSelection(TextSelection.create(doc, 1, doc.content.size - 1)));
+    expect(selectedFontSizeRange(selected)).toEqual({ minimum: 18, maximum: 18 });
+    expect(selected.doc.toJSON()).toEqual(before);
+    const css = readFileSync(new URL("../../src/app/globals.css", import.meta.url), "utf8");
+    expect(css).toContain(`--document-font-size: ${DEFAULT_EDITOR_FONT_SIZE}px;`);
+  });
+
+  it("uses inherited sizes at empty headings and honors pending input marks", () => {
+    const doc = schema.nodeFromJSON({ type: "doc", content: [{ type: "heading", attrs: { level: 2 } }] });
+    const state = EditorState.create({ schema, doc });
+    expect(selectedFontSizeRange(state)).toEqual({ minimum: 24, maximum: 24 });
+    const marked = state.apply(state.tr.addStoredMark(schema.marks.textStyle.create({ fontSize: "17px" })));
+    expect(selectedFontSizeRange(marked)).toEqual({ minimum: 17, maximum: 17 });
   });
 
 });

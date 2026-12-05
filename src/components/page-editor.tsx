@@ -19,7 +19,7 @@ import {
   Bold, Eraser, CheckCircle2, ChevronRight, Clock3, Code2,
   Folder, Highlighter, ImagePlus, Italic, Link2, List, ListOrdered, LoaderCircle, NotebookPen,
   Minus, Palette, Quote, Redo2, Rows3, Columns3, Table2, Trash2, Strikethrough, Underline as UnderlineIcon,
-  Undo2, FileDown, RotateCcw, Image as ImageIcon, Search, X, ChevronUp, ChevronDown
+  Undo2, FileDown, RotateCcw, Image as ImageIcon, Save, Search, X, ChevronUp, ChevronDown
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Page } from "@/db/schema";
@@ -29,7 +29,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { fontFamilies, resolveFontFamily } from "@/lib/editor-formatting";
 import { matchesShortcut } from "@/lib/keyboard-shortcuts";
 import { ToastViewportAnchor } from "@/components/ui/toast-provider";
-import { adjustSelectedFontSizes, fontSizeSteps, nextFontSize, parseFontSize, selectedFontSizeRange } from "@/lib/editor-font-size";
+import { adjustSelectedFontSizes, DEFAULT_EDITOR_FONT_SIZE, fontSizeSteps, nextFontSize, parseFontSize, selectedFontSizeRange } from "@/lib/editor-font-size";
 import { notify } from "@/lib/notifications";
 import { parseMarkdownTable } from "@/lib/markdown-table";
 import { findTextRanges } from "@/lib/prosemirror-search";
@@ -609,8 +609,8 @@ export function PageEditor({
     }
   }
 
-  const selectedFontSize = editor ? selectedMarkAttribute(editor, "fontSize") : "";
-  const fontSizeRange = editor ? selectedFontSizeRange(editor.state) : { minimum: 16, maximum: 16 };
+  const fontSizeRange = editor ? selectedFontSizeRange(editor.state) : { minimum: DEFAULT_EDITOR_FONT_SIZE, maximum: DEFAULT_EDITOR_FONT_SIZE };
+  const selectedFontSize = fontSizeRange.minimum === fontSizeRange.maximum ? `${fontSizeRange.minimum}px` : "mixed";
   const currentHighlightColor = editor?.getAttributes("highlight").color as string | undefined;
   const selectedFontFamily = editor ? resolveFontFamily(selectedMarkAttribute(editor, "fontFamily")) : "";
   const selectedTextColor = editor ? selectedMarkAttribute(editor, "color") : "";
@@ -646,8 +646,8 @@ export function PageEditor({
             {status === "error" ? <AlertCircle size={15} /> : null}
             {status === "saved" ? "已保存" : status === "saving" ? "正在保存..." : status === "dirty" ? "尚未保存" : status === "conflict" ? "版本冲突" : "保存失败"}
           </span>
-          {autoSaveMode === "off" && <button className="button-subtle" onClick={() => void saveRef.current()}>保存</button>}
-          {status === "error" && <button className="button-subtle" onClick={() => void saveRef.current()}>重试</button>}
+          {resourceType === "page" && <button className="button-subtle header-action" type="button" aria-label="保存" title="保存 (Ctrl/Cmd+S)" aria-keyshortcuts="Control+s Meta+s" disabled={status === "saved" || status === "saving" || status === "conflict"} onClick={() => void saveRef.current()}><Save size={15} /><span className="header-action-label">保存</span></button>}
+          {resourceType === "entry" && status === "error" && <button className="button-subtle" onClick={() => void saveRef.current()}>重试</button>}
           {status === "conflict" && <button className="button-subtle" onClick={() => setConflictDismissed(false)}>处理冲突</button>}
           {resourceType === "page" && <button className="button-subtle header-action" title="版本历史" onClick={onOpenHistory}><Clock3 size={15} /><span className="header-action-label">历史</span></button>}
           {resourceType === "page" && <button className="button-subtle header-action" title="导出 / 打印" onClick={onExport}><FileDown size={15} /><span className="header-action-label">导出</span></button>}
@@ -706,7 +706,7 @@ export function PageEditor({
             <Popover>
               <PopoverTrigger asChild><button className="toolbar-button" type="button" aria-label="自定义字号" title="自定义字号" onMouseDown={preserveSelection}><span className="toolbar-text-icon">A</span></button></PopoverTrigger>
               <PopoverContent className="format-popover">
-                <label className="format-field">自定义字号（8–96 px）<input className="control-input" type="number" min={8} max={96} defaultValue={selectedFontSize && selectedFontSize !== "mixed" ? Number.parseInt(selectedFontSize, 10) : 16} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); applyFontSize((event.currentTarget as HTMLInputElement).value); } }} /></label>
+                <label className="format-field">自定义字号（8–96 px）<input className="control-input" type="number" min={8} max={96} defaultValue={selectedFontSize !== "mixed" ? Number.parseInt(selectedFontSize, 10) : DEFAULT_EDITOR_FONT_SIZE} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); applyFontSize((event.currentTarget as HTMLInputElement).value); } }} /></label>
                 <button className="button-outline" type="button" onClick={(event) => { const input = event.currentTarget.parentElement?.querySelector("input"); if (input) applyFontSize(input.value); }}>应用字号</button>
                 <button className="button-subtle" type="button" onClick={() => applyAtSelection((active) => active.commands.unsetFontSize())}><RotateCcw size={13} />重置字号</button>
               </PopoverContent>

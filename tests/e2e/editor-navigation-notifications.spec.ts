@@ -25,7 +25,7 @@ test("Favicon, shared theme controls, preferences-only app theme, search icons a
   expect((await page.request.patch(`/api/pages/${note.id}`, { headers, data: { version: note.version, content: { type: "doc", content: Array.from({ length: 80 }, (_, i) => ({ type: "paragraph", content: [{ type: "text", text: `search needle ${i}` }] })) } } })).ok()).toBeTruthy();
   await page.goto(`/app?page=${note.id}`);
   await expect(page.locator(".notebook-editor")).toBeVisible();
-  await expect(page.getByLabel("应用版本")).toHaveText("Ver 1.1.1119d");
+  await expect(page.getByLabel("应用版本")).toHaveText("Ver 1.1.1204");
   await page.getByRole("button", { name: "搜索当前页面", exact: true }).click();
   const input = page.getByRole("searchbox", { name: "搜索当前页面正文", exact: true });
   await input.fill("needle");
@@ -51,6 +51,8 @@ test("Favicon, shared theme controls, preferences-only app theme, search icons a
     await page.evaluate((w) => window.dispatchEvent(new CustomEvent("cloud-notebook:notification", { detail: { id: `layout-${w}`, type: "success", message: "通知定位验证", duration: 60000 } })), width);
     const viewport = page.locator(".editor-scroll .toast-viewport");
     await expect(viewport.getByText("通知定位验证")).toBeVisible();
+    await expect(page.locator(".editor-toast-anchor")).toHaveCSS("top", "16px");
+    const scrollPaddingTop = await page.locator(".editor-scroll").evaluate((element) => Number.parseFloat(getComputedStyle(element).paddingTop));
     for (const scrollTop of [0, 600]) {
       await page.locator(".editor-scroll").evaluate((element, offset) => { element.scrollTop = offset; }, scrollTop);
       await expect.poll(async () => {
@@ -59,7 +61,8 @@ test("Favicon, shared theme controls, preferences-only app theme, search icons a
         return Math.abs(toast.x + toast.width / 2 - scroll.x - scroll.width / 2);
       }).toBeLessThan(2);
       const scroll = (await page.locator(".editor-scroll").boundingBox())!, toast = (await viewport.boundingBox())!;
-      expect(Math.abs(toast.y - scroll.y - 16)).toBeLessThan(2);
+      // The sticky inset starts inside the scroll container's paper padding.
+      expect(Math.abs(toast.y - scroll.y - scrollPaddingTop - 16)).toBeLessThan(2);
     }
     await page.screenshot({ path: testInfo.outputPath(`editor-${width}.png`) });
     await viewport.getByRole("button", { name: "关闭通知", exact: true }).click();

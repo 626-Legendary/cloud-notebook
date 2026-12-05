@@ -1073,7 +1073,6 @@ export function Workspace({ appVersion }: { appVersion: string }) {
             <h1 id="trash-title" className="text-ui-title">垃圾箱</h1>
             <div className="trash-header-actions">
               {trashItems.length > 0 && <button className="button-subtle destructive" type="button" onClick={() => void emptyTrash()}>清空垃圾箱</button>}
-              <button className="icon-button" type="button" aria-label="关闭垃圾箱" onClick={() => setTrashOpen(false)}><X size={15} /></button>
             </div>
           </header>
           <div className="trash-filters"><p>已删除的内容保留 7 天</p><input className="control-input" aria-label="搜索垃圾箱" placeholder="搜索垃圾箱" value={trashQuery} onChange={(event) => setTrashQuery(event.target.value)} /><select className="control-input" aria-label="垃圾箱类型" value={trashType} onChange={(event) => setTrashType(event.target.value)}><option value="all">全部类型</option><option value="notebook">笔记本</option><option value="page">页面</option></select></div>
@@ -1175,7 +1174,7 @@ export function Workspace({ appVersion }: { appVersion: string }) {
       {modal === "devices" && <DevicesModal onClose={() => setModal(null)} onLogout={() => void logout()} />}
       {modal === "history" && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setModal(null); }}>
         <section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="history-title">
-          <header className="modal-header"><strong id="history-title">版本历史</strong><div>{snapshots.length > 0 && <button className="button-subtle" onClick={() => void clearHistory()}>清空全部</button>}<button className="icon-button" aria-label="关闭版本历史" onClick={() => setModal(null)}><X size={15} /></button></div></header>
+          <header className="modal-header"><strong id="history-title">版本历史</strong><div className="history-header-actions">{snapshots.length > 0 && <button className="button-subtle" onClick={() => void clearHistory()}>清空全部</button>}<button className="icon-button" aria-label="关闭版本历史" onClick={() => setModal(null)}><X size={15} /></button></div></header>
           <div className="modal-body">
             {preview && <div className="admin-section" style={{ marginBottom: 14 }}>
               <strong>{preview.title}</strong><pre style={{ whiteSpace: "pre-wrap", maxHeight: 160, overflow: "auto", color: "#888" }}>{plainText(preview.content).slice(0, 1400) || "空白页面"}</pre>

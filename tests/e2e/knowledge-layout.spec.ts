@@ -84,7 +84,7 @@ test("mention menu, truncated preview and reference repair remain readable witho
   const ref = (entryId: string, label: string) => ({ type: "knowledgeReference", attrs: { entryId, label, referenceType: "entry" } });
   expect((await page.request.patch(`/api/pages/${note.id}`, { headers, data: { version: 1, content: { type: "doc", content: [{ type: "paragraph", content: [ref(entries[0].id, entries[0].title), { type: "text", text: " " }, ref(crypto.randomUUID(), "失效目标与长引用文字".repeat(12))] }] } } })).ok()).toBe(true);
   await page.setViewportSize({ width: 1280, height: 900 }); await page.goto(`/app?page=${note.id}`);
-  const editor = page.locator(".notebook-editor"); await expect(editor).toBeVisible(); await expect(editor).toHaveCSS("font-size", "16px");
+  const editor = page.locator(".notebook-editor"); await expect(editor).toBeVisible(); await expect(editor).toHaveCSS("font-size", "18px");
   await editor.press("Control+End"); await editor.pressSequentially(" @"); const menu = page.getByRole("listbox", { name: "知识库词条联想" }); await expect(menu).toBeVisible();
   const paint = await menu.evaluate((element) => ({ background: getComputedStyle(element).backgroundColor, opacity: getComputedStyle(element).opacity }));
   expect(paint.background).toMatch(/(?:,|\/)\s*0\.9\s*\)/); expect(paint.opacity).toBe("1");

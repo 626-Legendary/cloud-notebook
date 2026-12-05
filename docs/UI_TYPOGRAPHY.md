@@ -39,6 +39,8 @@
 
 这些尺寸由各自文档排版源码维护；打印工具栏属于 UI，PDF 内容不跟随 UI 偏好。不能因字号或主题统一而重写 Tiptap JSON、快照、用户颜色及字体。
 
+正文未指定字号时，编辑、词条阅读和打印统一按 18px 显示；既有文档无需迁移或补写字号标记，显式字号和标题层级保持原样。编辑器工具栏显示选区实际生效的字号，包括继承的正文／标题字号；只有实际字号不同时显示“混合字号”。字号增减也以同一默认值为起点。CSS 默认值由 `globals.css` 的 `--document-font-size` 维护，编辑器计算值由 `editor-font-size.ts` 的 `DEFAULT_EDITOR_FONT_SIZE` 对应维护。
+
 ## 4. 字体资源
 
 字体资源及稳定变量由 [`src/app/fonts.ts`](../src/app/fonts.ts) 加载，字体 ID、名称、分组、回退与旧值映射由 [`editor-formatting.ts`](../src/lib/editor-formatting.ts) 维护。编辑器和打印共用映射，不把 UI 字体偏好写入正文。

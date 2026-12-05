@@ -15,6 +15,61 @@ async function selectFirstParagraph(page: Page) {
   await expect(page.locator(".bubble-menu")).toBeVisible();
 }
 
+test("inherited body sizes display as 18px while explicit sizes and headings stay intact", async ({ page, baseURL }) => {
+  if (process.env.E2E_ALLOW_MUTATIONS !== "1" || baseURL !== "http://127.0.0.1:3002") throw new Error("Disposable 3002 server required");
+  const headers = { Origin: baseURL }, password = "BrowserTest12345";
+  expect((await page.request.post("/api/auth/register", { headers, data: { username: `sizes_${Date.now()}`, password, confirmPassword: password } })).ok()).toBe(true);
+  const { notebook } = await (await page.request.post("/api/notebooks", { headers, data: { title: "默认字号" } })).json();
+  const { page: note } = await (await page.request.post(`/api/notebooks/${notebook.id}/pages`, { headers, data: { title: "既有文档" } })).json();
+  const content = { type: "doc", content: [
+    paragraph("未指定字号的旧正文"),
+    { type: "paragraph", content: [{ ...text("保留显式 17px"), marks: [{ type: "textStyle", attrs: { fontSize: "17px" } }] }] },
+    { type: "paragraph", content: [text("继承字号"), { ...text("与显式 18px 相同"), marks: [{ type: "textStyle", attrs: { fontSize: "18px" } }] }] },
+    { type: "heading", attrs: { level: 1 }, content: [text("保留标题字号")] },
+    paragraph("文档尾段")
+  ] };
+  const saved = await (await page.request.patch(`/api/pages/${note.id}`, { headers, data: { version: note.version, content } })).json();
+  await page.goto(`/app?page=${note.id}`);
+  const editor = page.locator(".notebook-editor");
+  const sizes = page.getByRole("combobox", { name: "字号", exact: true });
+  await expect(editor).toHaveCSS("font-size", "18px");
+  await editor.locator("p").first().click();
+  await selectFirstParagraph(page);
+  await expect(sizes).toHaveValue("18px");
+  const selectParagraph = async (index: number) => {
+    await editor.locator("p").nth(index).evaluate((element) => {
+      const range = document.createRange(); range.selectNodeContents(element);
+      const selection = window.getSelection()!; selection.removeAllRanges(); selection.addRange(range);
+      element.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    });
+  };
+  await selectParagraph(1);
+  await expect(sizes).toHaveValue("17px");
+  await expect(editor.locator("p").nth(1).locator("span")).toHaveCSS("font-size", "17px");
+  await selectParagraph(2);
+  await expect(sizes).toHaveValue("18px");
+  await editor.locator("h1").click();
+  await expect(sizes).toHaveValue("30px");
+  await page.keyboard.press("Control+a");
+  await expect(sizes).toHaveValue("mixed");
+  const afterReading = (await (await page.request.get(`/api/pages/${note.id}`)).json()).page;
+  expect(afterReading.version).toBe(saved.page.version);
+  expect(afterReading.content).toBe(saved.page.content);
+  await selectFirstParagraph(page);
+  await page.getByRole("button", { name: "选中文字增大字号", exact: true }).click();
+  await expect(sizes).toHaveValue("20px");
+  await page.getByRole("button", { name: "选中文字减小字号", exact: true }).click();
+  await expect(sizes).toHaveValue("18px");
+  await page.locator(".editor-actions").getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page.locator(".save-saved")).toBeVisible();
+  await page.reload();
+  await expect(editor).toHaveCSS("font-size", "18px");
+  await expect(editor.locator("p").nth(1).locator("span")).toHaveCSS("font-size", "17px");
+  await page.goto(`/print/page/${note.id}`);
+  await expect(page.locator(".prose-print")).toHaveCSS("font-size", "18px");
+  await expect(page.locator("article p").nth(1).locator("span")).toHaveCSS("font-size", "17px");
+});
+
 test("Editor workspace, real fonts, search, print, trash and responsive layout", async ({ page, baseURL }, testInfo) => {
   if (process.env.E2E_ALLOW_MUTATIONS !== "1" || !["3001", "3002"].includes(new URL(baseURL!).port)) throw new Error("Use a disposable test server on port 3001/3002 and E2E_ALLOW_MUTATIONS=1");
   const errors: string[] = [];
@@ -50,7 +105,7 @@ test("Editor workspace, real fonts, search, print, trash and responsive layout",
   await expect(page.getByLabel("行内代码", { exact: true })).toHaveCount(0);
   await expect(page.getByLabel("代码块", { exact: true })).toBeVisible();
   for (const [level, size] of [[1, "30px"], [2, "24px"], [3, "20px"]] as const) await expect(page.locator(`.notebook-editor h${level}`)).toHaveCSS("font-size", size);
-  for (const [value, tag, size] of [["h1", "h1", "30px"], ["h2", "h2", "24px"], ["h3", "h3", "20px"], ["p", "p", "16px"]]) {
+  for (const [value, tag, size] of [["h1", "h1", "30px"], ["h2", "h2", "24px"], ["h3", "h3", "20px"], ["p", "p", "18px"]]) {
     await page.locator(".notebook-editor").getByText("Unselected text stays unchanged", { exact: true }).click();
     await page.getByRole("combobox", { name: "标题样式", exact: true }).selectOption(value);
     await expect(page.locator(`.notebook-editor > ${tag}`).filter({ hasText: "Unselected text stays unchanged" })).toHaveCSS("font-size", size);
@@ -87,12 +142,12 @@ test("Editor workspace, real fonts, search, print, trash and responsive layout",
   await testInfo.attach("actual-fonts", { body: JSON.stringify(fontReport, null, 2), contentType: "application/json" });
   await selectFirstParagraph(page);
   await page.getByRole("button", { name: "选中文字增大字号", exact: true }).click();
-  await expect(page.locator(".notebook-editor > p").first().locator("span")).toHaveCSS("font-size", "18px");
+  await expect(page.locator(".notebook-editor > p").first().locator("span")).toHaveCSS("font-size", "20px");
   await page.getByRole("button", { name: "选中文字减小字号", exact: true }).click();
-  await expect(page.locator(".notebook-editor > p").first().locator("span")).toHaveCSS("font-size", "16px");
+  await expect(page.locator(".notebook-editor > p").first().locator("span")).toHaveCSS("font-size", "18px");
   await page.getByRole("button", { name: "撤销", exact: true }).click();
   await page.getByRole("button", { name: "重做", exact: true }).click();
-  await expect(page.locator(".notebook-editor > p").first().locator("span")).toHaveCSS("font-size", "16px");
+  await expect(page.locator(".notebook-editor > p").first().locator("span")).toHaveCSS("font-size", "18px");
   const search = page.getByRole("button", { name: "搜索当前页面", exact: true });
   await search.click();
   const find = page.getByRole("searchbox", { name: "搜索当前页面正文" });
@@ -115,7 +170,7 @@ test("Editor workspace, real fonts, search, print, trash and responsive layout",
   await expect(page.locator(".editor-panel .trash-page")).toBeVisible();
   await expect(page.locator(".notebook-editor")).toHaveCount(0);
   await expect(page.locator('[role="dialog"][aria-labelledby="trash-title"]')).toHaveCount(0);
-  await page.getByLabel("关闭垃圾箱").click(); await expect(page.locator(".notebook-editor")).toBeVisible();
+  await page.getByRole("button", { name: "返回", exact: true }).click(); await expect(page.locator(".notebook-editor")).toBeVisible();
   await page.getByTitle("编辑封面", { exact: true }).click();
   await expect(page.getByRole("dialog", { name: "编辑封面" })).toBeVisible();
   await expect(page.locator("#notebook-edit-name")).toHaveCount(0);
@@ -147,13 +202,13 @@ test("Editor workspace, real fonts, search, print, trash and responsive layout",
   await trashRow.getByRole("button", { name: "恢复", exact: true }).click();
   await expect(trashRow).toHaveCount(0);
   await page.request.delete(`/api/pages/${deleted.page.id}`, { headers: { Origin: baseURL! } });
-  await page.getByLabel("关闭垃圾箱").click();
+  await page.getByRole("button", { name: "返回", exact: true }).click();
   await page.getByRole("button", { name: "垃圾箱", exact: true }).click();
   await trashRow.getByRole("button", { name: "永久删除Trash regression", exact: true }).click();
   await expect(page.getByRole("alertdialog")).toBeVisible();
   await page.getByRole("alertdialog").getByRole("button", { name: "永久删除", exact: true }).click();
   await expect(trashRow).toHaveCount(0);
-  await page.getByLabel("关闭垃圾箱").click();
+  await page.getByRole("button", { name: "返回", exact: true }).click();
   for (const width of [1920, 1440, 768, 390]) {
     await page.setViewportSize({ width, height: 1000 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

@@ -13,8 +13,8 @@ test("empty and short paper fill available height without changing versions", as
     await page.setViewportSize({ width, height });
     for (const dark of [false, true]) {
       await page.locator("html").evaluate((element, value) => element.classList.toggle("dark", value), dark);
-      const dimensions = await page.locator(".editor-content-wrap").evaluate((paper) => ({ paper: paper.clientHeight, available: paper.parentElement!.clientHeight, bottom: paper.parentElement!.getBoundingClientRect().bottom - paper.getBoundingClientRect().bottom }));
-      expect(dimensions.paper).toBeGreaterThan(dimensions.available - 50);
+      const dimensions = await page.locator(".editor-content-wrap").evaluate((paper) => ({ paper: paper.getBoundingClientRect().height, available: paper.parentElement!.clientHeight, bottom: paper.parentElement!.getBoundingClientRect().bottom - paper.getBoundingClientRect().bottom }));
+      expect(dimensions.paper).toBeCloseTo(dimensions.available - 48, 0);
       expect(dimensions.bottom).toBeCloseTo(24, 0);
       const viewportGap = await page.locator(".editor-content-wrap").evaluate((paper) => innerHeight - paper.getBoundingClientRect().bottom);
       expect(viewportGap).toBeCloseTo(24, 0);
@@ -106,8 +106,25 @@ test("workspace navigation, export choices and trash route share the refined lay
  const {notebook}=await(await page.request.post("/api/notebooks",{headers,data:{title:"布局笔记本"}})).json();
  const {page:note}=await(await page.request.post(`/api/notebooks/${notebook.id}/pages`,{headers,data:{title:"布局页面"}})).json();
  await page.setViewportSize({width:1440,height:900});await page.goto(`/app?page=${note.id}`);await expect(page.locator(".notebook-editor")).toBeVisible();
- expect((await page.locator(".sidebar").boundingBox())!.width).toBe(260);await expect(page.locator(".pages-panel-title")).toHaveCount(0);
- await expect(page.getByLabel("应用版本")).toHaveText("Ver 1.1.1119d");
+ expect((await page.locator(".sidebar").boundingBox())!.width).toBe(285);await expect(page.locator(".pages-panel-title")).toHaveCount(0);
+ await expect(page.getByLabel("应用版本")).toHaveText("Ver 1.1.1204");
+ const checkTopbar = async () => {
+   const topbar = page.locator(".editor-topbar");
+   expect(await topbar.evaluate((element) => {
+     const divider = getComputedStyle(element, "::after");
+     return { left: divider.left, right: divider.right, height: divider.height, border: getComputedStyle(element).borderBottomWidth };
+   })).toEqual({left:"16px",right:"16px",height:"1px",border:"0px"});
+ };
+ await checkTopbar();
+ await page.locator(".notebook-editor").fill("为版本历史生成一次真实保存");
+ await page.locator(".editor-actions").getByRole("button", {name:"保存",exact:true}).click();
+ await expect(page.locator(".save-saved")).toBeVisible();
+ await page.getByRole("button", {name:"历史",exact:true}).click();
+ const history = page.getByRole("dialog",{name:"版本历史",exact:true});
+ const clear = (await history.getByRole("button",{name:"清空全部",exact:true}).boundingBox())!;
+ const close = (await history.getByRole("button",{name:"关闭版本历史",exact:true}).boundingBox())!;
+ expect(clear.height).toBe(close.height);expect(clear.y).toBe(close.y);
+ await history.getByRole("button",{name:"关闭版本历史",exact:true}).click();
  await page.setViewportSize({width:390,height:844});
  await expect(page.locator(".sidebar-toggle")).toBeHidden();
  const breadcrumbs = page.getByRole("navigation", {name:"页面路径"});
@@ -121,12 +138,31 @@ test("workspace navigation, export choices and trash route share the refined lay
  expect((await page.request.post("/api/pins",{headers,data:{type:"notebook",id:notebook.id}})).ok()).toBe(true);await page.reload();
  await expect(page.locator(".pinned-item").filter({hasText:notebook.title}).locator("svg")).toHaveClass(/lucide-notebook-pen/);
  await page.getByRole("button",{name:"知识库",exact:true}).click();
+ await checkTopbar();
  await expect(page.locator(".workspace-view-topbar").getByRole("button",{name:"返回",exact:true}).locator("svg")).toHaveClass(/lucide-arrow-left/);
  await page.getByRole("button",{name:"返回",exact:true}).click();
  await page.getByRole("button",{name:"垃圾箱",exact:true}).click();await expect(page).toHaveURL(/\/app\/trash/);await expect(page.locator(".pages-panel")).toHaveCount(0);await page.reload();await expect(page.locator(".trash-page")).toBeVisible();
+ await checkTopbar();
+ await expect(page.getByRole("button",{name:"关闭垃圾箱",exact:true})).toHaveCount(0);
  await expect(page.locator(".workspace-view-topbar").getByRole("button",{name:"返回",exact:true}).locator("svg")).toHaveClass(/lucide-arrow-left/);
  await page.screenshot({path:testInfo.outputPath("trash-route.png")});
  await page.getByRole("button",{name:"返回",exact:true}).click();await expect(page.locator(".notebook-editor")).toBeVisible();
+ for (const width of [1440,768,390,320]) {
+   await page.setViewportSize({width,height:900});
+   for (const dark of [false,true]) {
+     await page.locator("html").evaluate((html,value)=>html.classList.toggle("dark",value),dark);
+     for (const preset of ["compact","standard","large"]) {
+       await page.locator("html").evaluate((html,value)=>html.setAttribute("data-ui-font-size",value),preset);
+       for (const selector of [".editor-topbar", ".toolbar-wrapper", ".toolbar-row"]) {
+         await expect(page.locator(selector)).toHaveCSS("background-color",dark?"rgb(34, 37, 42)":"rgb(246, 246, 245)");
+         expect(await page.locator(selector).evaluate((element)=>element.scrollWidth<=element.clientWidth)).toBe(true);
+       }
+       await expect(page.locator(".editor-actions").getByRole("button",{name:"保存",exact:true})).toBeVisible();
+     }
+     await checkTopbar();
+     await page.screenshot({path:testInfo.outputPath(`editor-chrome-${width}-${dark?"dark":"light"}.png`)});
+   }
+ }
 });
 
 test("code language and copy preserve source while paper fills the viewport", async ({page,baseURL}) => {

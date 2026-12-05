@@ -76,11 +76,11 @@ test("editor stays idle after focus, formatting, saving and page navigation", as
   await editor.press("Control+b");
   await expect(bold).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "增大字号", exact: true }).click();
-  await expect(editor.locator("span")).toHaveCSS("font-size", "18px");
+  await expect(editor.locator("span")).toHaveCSS("font-size", "20px");
   await page.getByRole("button", { name: "撤销", exact: true }).click();
   await expect(editor.locator('span[style*="font-size"]')).toHaveCount(0);
   await page.getByRole("button", { name: "重做", exact: true }).click();
-  await expect(editor.locator("span")).toHaveCSS("font-size", "18px");
+  await expect(editor.locator("span")).toHaveCSS("font-size", "20px");
   await expectIdle(editor);
   await page.keyboard.press("Control+s");
   await expect.poll(async () => (await (await page.request.get(`/api/pages/${note.id}`)).json()).page.content).toContain("Edited idle regression");
@@ -96,5 +96,5 @@ test("editor stays idle after focus, formatting, saving and page navigation", as
   await page.locator(".page-row-open").filter({ hasText: "空闲回归页面" }).click();
   await expect(editor).toHaveText("Edited idle regression");
   await expect(editor.locator("strong")).toHaveText("Edited idle regression");
-  await expect(editor.locator("span")).toHaveCSS("font-size", "18px");
+  await expect(editor.locator("span")).toHaveCSS("font-size", "20px");
 });

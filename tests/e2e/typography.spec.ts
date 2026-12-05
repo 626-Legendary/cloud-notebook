@@ -29,7 +29,7 @@ async function seed(page: Page, baseURL: string) {
     { type: "paragraph", content: [{ type: "text", text: "Small 8px", marks: [{ type: "textStyle", attrs: { fontSize: "8px", fontFamily: "var(--font-merriweather), serif" } }] }] },
     { type: "paragraph", content: [{ type: "text", text: "Large 96px", marks: [{ type: "textStyle", attrs: { fontSize: "96px" } }] }] },
     { type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: "Heading stays 30px" }] },
-    ...Array.from({ length: 30 }, (_, index) => ({ type: "paragraph", content: [{ type: "text", text: `Default 16px paragraph ${index}` }] }))
+    ...Array.from({ length: 30 }, (_, index) => ({ type: "paragraph", content: [{ type: "text", text: `Default 18px paragraph ${index}` }] }))
   ] };
   expect((await page.request.patch(`/api/pages/${note.id}`, { headers, data: { version: note.version, content } })).ok()).toBeTruthy();
   await page.goto(`/app?page=${note.id}`);
@@ -55,7 +55,7 @@ test("all UI presets persist and scale portals, controls and navigation without 
     await expect(page.locator(".page-row-title")).toHaveCSS("font-size", `${body}px`);
     await expect(page.locator(".pages-panel-heading > span")).toHaveCount(0);
     await expect(page.locator(".toolbar-row select").first()).toHaveCSS("font-size", `${secondary}px`);
-    await expect(page.locator(".notebook-editor")).toHaveCSS("font-size", "16px");
+    await expect(page.locator(".notebook-editor")).toHaveCSS("font-size", "18px");
     await expect(page.locator('.notebook-editor span[style*="8px"]')).toHaveCSS("font-size", "8px");
     await expect(page.locator('.notebook-editor span[style*="96px"]')).toHaveCSS("font-size", "96px");
     await expect(page.locator(".notebook-editor h1")).toHaveCSS("font-size", "30px");
@@ -99,7 +99,7 @@ test("all UI presets persist and scale portals, controls and navigation without 
   await printPage.goto(`/print/page/${note.id}`);
   for (const media of ["screen", "print"] as const) {
     await printPage.emulateMedia({ media });
-    await expect(printPage.locator(".prose-print")).toHaveCSS("font-size", "16px");
+    await expect(printPage.locator(".prose-print")).toHaveCSS("font-size", "18px");
     await expect(printPage.locator('article span[style*="8px"]')).toHaveCSS("font-size", "8px");
     await expect(printPage.locator('article span[style*="96px"]')).toHaveCSS("font-size", "96px");
     await expect(printPage.locator("article h1")).toHaveCSS("font-size", "30px");

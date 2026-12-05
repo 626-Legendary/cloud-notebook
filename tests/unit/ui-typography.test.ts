@@ -27,7 +27,7 @@ describe("UI typography boundaries", () => {
   it("allows fixed sizes only in document and print selectors, not UI CSS", () => {
     const globals = readFileSync("src/app/globals.css", "utf8");
     for (const rule of globals.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-      if (!/font-size:\s*(?:[\d.]|clamp\()/g.test(rule[2])) continue;
+      if (!/(?:^|;)\s*font-size:\s*(?:[\d.]|clamp\()/.test(rule[2])) continue;
       const selector = rule[1].trim();
       expect(selector.includes(".notebook-editor") || selector.includes(".prose-print") || selector === ".title-input", selector).toBe(true);
     }
