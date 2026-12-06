@@ -151,6 +151,54 @@ test("failed preference writes keep the active size, and invalid input is reject
   expect((await (await page.request.get("/api/settings")).json()).settings.uiFontSize).toBe("standard");
 });
 
+test("administrator sidebar matches workspace branding and navigation across presets and viewports", async ({ page, browser, baseURL }, testInfo) => {
+  await seed(page, baseURL!);
+  const adminContext = await browser.newContext({ baseURL });
+  try {
+    const adminPage = await adminContext.newPage();
+    const headers = { Origin: baseURL! }, password = process.env.E2E_ADMIN_PASSWORD;
+    if (!password) throw new Error("Disposable E2E_ADMIN_PASSWORD required");
+    let login = await adminPage.request.post("/api/auth/login", { headers, data: { username: "admin", password } });
+    expect(login.ok()).toBe(true);
+    if ((await login.json()).user.mustChangePassword) {
+      expect((await adminPage.request.post("/api/auth/change-password", { headers, data: { password, confirmPassword: password } })).ok()).toBe(true);
+      login = await adminPage.request.post("/api/auth/login", { headers, data: { username: "admin", password } });
+      expect(login.ok()).toBe(true);
+    }
+    const font = async (target: Page, selector: string) => target.locator(selector).evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { family: style.fontFamily, size: style.fontSize, weight: style.fontWeight, lineHeight: style.lineHeight, spacing: style.letterSpacing };
+    });
+    for (const preset of ["compact", "standard", "large"] as const) {
+      for (const target of [page, adminPage]) expect((await target.request.patch("/api/settings/typography", { headers, data: { uiFontSize: preset } })).ok()).toBe(true);
+      await page.reload(); await adminPage.goto("/admin");
+      await expect(page.locator(".sidebar .brand-home-link")).toBeAttached();
+      await expect(adminPage.locator(".admin-sidebar-brand")).toHaveText("Cloud Notebook");
+      for (const width of [1440, 768, 390, 320]) {
+        await page.setViewportSize({ width, height: 900 }); await adminPage.setViewportSize({ width, height: 900 });
+        if (width <= 950 && !(await page.locator(".workspace").getAttribute("class"))?.includes("show-sidebar")) await page.getByLabel("显示文件夹", { exact: true }).click();
+        for (const dark of [false, true]) {
+          for (const target of [page, adminPage]) await target.locator("html").evaluate((html, enabled) => html.classList.toggle("dark", enabled), dark);
+          expect(await font(adminPage, ".admin-sidebar-brand")).toEqual(await font(page, ".brand-home-link > span:last-child"));
+          expect(await font(adminPage, '.admin-nav-links a[href="/admin/users"]')).toEqual(await font(page, ".sidebar-knowledge-button"));
+          await expect(adminPage.locator(".admin-nav-links a").first()).toHaveCSS("font-size", `${presets[preset][1]}px`);
+          for (const target of [page, adminPage]) {
+            await expect(target.locator(".brand-small img")).toHaveAttribute("src", "/icon.png");
+            await expect(target.locator(".brand-small img")).toHaveCSS("width", "24px");
+            await expect(target.locator(".brand-small img")).toHaveCSS("height", "24px");
+            await expect(target.locator(".brand-small")).toHaveCSS("width", "28px");
+          }
+          await expect(adminPage.locator(".admin-nav-links a svg").first()).toHaveCSS("width", "15px");
+          expect(await adminPage.locator(".admin-nav").evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+          const logout = (await adminPage.getByRole("button", { name: "退出登录", exact: true }).boundingBox())!;
+          expect(logout.x).toBeGreaterThanOrEqual(0); expect(logout.x + logout.width).toBeLessThanOrEqual(width);
+          if (preset === "standard" && ((width === 1440 && !dark) || (width === 390 && dark))) await adminPage.screenshot({ path: testInfo.outputPath(`admin-sidebar-${width}-${dark ? "dark" : "light"}.png`) });
+        }
+      }
+    }
+  } finally { await adminContext.close(); }
+});
+
 test("admin preference persists, anonymous pages restore the cookie, and new accounts keep their own default", async ({ page, baseURL }) => {
   const headers = { Origin: baseURL! };
   const password = process.env.E2E_ADMIN_PASSWORD;

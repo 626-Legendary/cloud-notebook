@@ -13,7 +13,7 @@ export default async function AdminLayout({ children }: Readonly<{ children: Rea
   if (session.mustChangePassword) redirect("/change-password");
   return <div className="admin-shell">
     <aside className="admin-nav">
-      <div className="brand-row"><span className="brand-small"><Image src="/icon.png" alt="" width={24} height={24} unoptimized /></span><span className="admin-sidebar-brand"><strong>Cloud Notebook</strong><span>管理控制台</span></span></div>
+      <div className="brand-row"><span className="brand-small"><Image src="/icon.png" alt="" width={24} height={24} unoptimized /></span><span className="admin-sidebar-brand">Cloud Notebook</span></div>
       <nav className="admin-nav-links" aria-label="管理导航"><AdminNavigation /></nav>
       <AdminHeader />
     </aside>

@@ -107,7 +107,7 @@ test("workspace navigation, export choices and trash route share the refined lay
  const {page:note}=await(await page.request.post(`/api/notebooks/${notebook.id}/pages`,{headers,data:{title:"布局页面"}})).json();
  await page.setViewportSize({width:1440,height:900});await page.goto(`/app?page=${note.id}`);await expect(page.locator(".notebook-editor")).toBeVisible();
  expect((await page.locator(".sidebar").boundingBox())!.width).toBe(285);await expect(page.locator(".pages-panel-title")).toHaveCount(0);
- await expect(page.getByLabel("应用版本")).toHaveText("Ver 1.1.1204");
+ await expect(page.getByLabel("应用版本")).toHaveText("Ver 1.1.1206");
  const checkTopbar = async () => {
    const topbar = page.locator(".editor-topbar");
    expect(await topbar.evaluate((element) => {

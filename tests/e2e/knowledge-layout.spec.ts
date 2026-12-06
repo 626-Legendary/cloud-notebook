@@ -76,6 +76,48 @@ test("library fits long content at all UI sizes and desktop/tablet/mobile widths
 
 });
 
+test("trash shares library heading typography and layout while retaining restore controls", async ({ page, baseURL }, testInfo) => {
+  const { headers } = await seed(page, baseURL!, 0);
+  const { notebook } = await (await page.request.post("/api/notebooks", { headers, data: { title: "垃圾箱排版" } })).json();
+  const { page: note } = await (await page.request.post(`/api/notebooks/${notebook.id}/pages`, { headers, data: { title: "保留恢复操作" } })).json();
+  expect((await page.request.delete(`/api/pages/${note.id}`, { headers })).ok()).toBe(true);
+  const headingStyle = async (selector: string) => page.locator(selector).evaluate((element) => {
+    const heading = element.querySelector("h1")!, description = element.querySelector("p")!, icon = heading.querySelector("svg")!;
+    const font = (node: Element) => {
+      const style = getComputedStyle(node);
+      return { family: style.fontFamily, size: style.fontSize, weight: style.fontWeight, lineHeight: style.lineHeight, color: style.color };
+    };
+    return { heading: font(heading), description: font(description), gap: getComputedStyle(heading).gap,
+      descriptionMargin: getComputedStyle(description).marginTop, iconWidth: icon.getBoundingClientRect().width, iconHeight: icon.getBoundingClientRect().height,
+      descriptionGap: description.getBoundingClientRect().top - heading.getBoundingClientRect().bottom };
+  });
+  for (const preset of ["compact", "standard", "large"]) {
+    expect((await page.request.patch("/api/settings/typography", { headers, data: { uiFontSize: preset } })).ok()).toBe(true);
+    for (const width of [1440, 768, 390, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const dark of [false, true]) {
+        await page.goto("/app/library"); await expect(page.locator(".knowledge-library-title")).toBeVisible();
+        await page.locator("html").evaluate((html, enabled) => html.classList.toggle("dark", enabled), dark);
+        const libraryStyle = await headingStyle(".knowledge-library-title");
+        await page.goto("/app/trash"); await expect(page.getByRole("heading", { name: "垃圾箱", exact: true })).toBeVisible();
+        await page.locator("html").evaluate((html, enabled) => html.classList.toggle("dark", enabled), dark);
+        expect(await headingStyle(".trash-page-title")).toEqual(libraryStyle);
+        await expect(page.locator("#trash-title svg")).toHaveClass(/lucide-trash-2/);
+        await expect(page.locator(".trash-page-title p")).toHaveText("已删除的内容保留 7 天");
+        await expect(page.locator(".trash-filters p")).toHaveCount(0);
+        await expect(page.getByRole("button", { name: "清空垃圾箱", exact: true })).toBeVisible();
+        await expectNoHorizontalScroll(page, ".trash-workspace");
+        await expectNoHorizontalScroll(page, ".trash-page-heading");
+        if (preset === "standard" && [1440, 390].includes(width)) await page.screenshot({ path: testInfo.outputPath(`trash-heading-${width}-${dark ? "dark" : "light"}.png`) });
+      }
+    }
+  }
+  await page.getByRole("button", { name: "恢复", exact: true }).click();
+  await expect(page.locator(".trash-item")).toHaveCount(0);
+  await expect(page.locator(".trash-header-actions")).toHaveCount(0);
+  await expect(page.locator(".trash-page-title p")).toHaveText("已删除的内容保留 7 天");
+});
+
 test("mention menu, truncated preview and reference repair remain readable without horizontal overflow", async ({ page, baseURL }, testInfo) => {
   const { headers, entries } = await seed(page, baseURL!);
   expect((await page.request.patch("/api/settings/typography", { headers, data: { uiFontSize: "large" } })).ok()).toBe(true);

@@ -1069,13 +1069,13 @@ export function Workspace({ appVersion }: { appVersion: string }) {
         {(knowledgeOpen || trashOpen) && <header className="editor-topbar workspace-view-topbar"><button className="icon-button mobile-nav-toggle" aria-label="显示文件夹" onClick={() => setShowSidebar(true)}><Folder size={16} /></button><button className="button-subtle" onClick={() => { if (trashOpen) setTrashOpen(false); else setKnowledgeOpen(false); }}><ArrowLeft size={16} />返回</button></header>}
         {trashOpen ? (      <div className="trash-workspace">
         <section className="trash-page" aria-labelledby="trash-title">
-          <header className="modal-header">
-            <h1 id="trash-title" className="text-ui-title">垃圾箱</h1>
-            <div className="trash-header-actions">
-              {trashItems.length > 0 && <button className="button-subtle destructive" type="button" onClick={() => void emptyTrash()}>清空垃圾箱</button>}
-            </div>
+          <header className="trash-page-heading">
+            <div className="trash-page-title"><h1 id="trash-title" className="text-ui-title"><Trash2 size={24} aria-hidden="true" />垃圾箱</h1><p className="text-ui-secondary">已删除的内容保留 7 天</p></div>
+            {trashItems.length > 0 && <div className="trash-header-actions">
+              <button className="button-subtle destructive" type="button" onClick={() => void emptyTrash()}>清空垃圾箱</button>
+            </div>}
           </header>
-          <div className="trash-filters"><p>已删除的内容保留 7 天</p><input className="control-input" aria-label="搜索垃圾箱" placeholder="搜索垃圾箱" value={trashQuery} onChange={(event) => setTrashQuery(event.target.value)} /><select className="control-input" aria-label="垃圾箱类型" value={trashType} onChange={(event) => setTrashType(event.target.value)}><option value="all">全部类型</option><option value="notebook">笔记本</option><option value="page">页面</option></select></div>
+          <div className="trash-filters"><input className="control-input" aria-label="搜索垃圾箱" placeholder="搜索垃圾箱" value={trashQuery} onChange={(event) => setTrashQuery(event.target.value)} /><select className="control-input" aria-label="垃圾箱类型" value={trashType} onChange={(event) => setTrashType(event.target.value)}><option value="all">全部类型</option><option value="notebook">笔记本</option><option value="page">页面</option></select></div>
           <div className="trash-list">
             {!trashItems.length ? <p className="status-line">垃圾箱为空</p> : trashItems.filter((item) => (trashType === "all" || item.type === trashType) && item.title.toLowerCase().includes(trashQuery.toLowerCase())).map((item) => <div className="trash-item" key={`${item.type}:${item.id}`}>
               <div className="trash-item-info">

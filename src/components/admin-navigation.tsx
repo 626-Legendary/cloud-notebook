@@ -12,5 +12,5 @@ const links = [
 ];
 export function AdminNavigation() {
   const pathname = usePathname();
-  return links.map((link) => <Link key={link.href} href={link.href} className={pathname === link.href ? "active" : undefined} aria-current={pathname === link.href ? "page" : undefined}><link.icon size={16} />{link.label}</Link>);
+  return links.map((link) => <Link key={link.href} href={link.href} className={pathname === link.href ? "active" : undefined} aria-current={pathname === link.href ? "page" : undefined}><link.icon size={15} />{link.label}</Link>);
 }
