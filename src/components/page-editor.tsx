@@ -19,7 +19,7 @@ import {
   Bold, Eraser, CheckCircle2, ChevronRight, Clock3, Code2,
   Folder, Highlighter, ImagePlus, Italic, Link2, List, ListOrdered, LoaderCircle, NotebookPen,
   Minus, Palette, Quote, Redo2, Rows3, Columns3, Table2, Trash2, Strikethrough, Underline as UnderlineIcon,
-  Undo2, FileDown, RotateCcw, Image as ImageIcon, Save, Search, X, ChevronUp, ChevronDown
+  Undo2, FileDown, RotateCcw, Image as ImageIcon, Save, Search, ChevronUp, ChevronDown
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Page } from "@/db/schema";
@@ -31,6 +31,7 @@ import { matchesShortcut } from "@/lib/keyboard-shortcuts";
 import { ToastViewportAnchor } from "@/components/ui/toast-provider";
 import { adjustSelectedFontSizes, DEFAULT_EDITOR_FONT_SIZE, fontSizeSteps, nextFontSize, parseFontSize, selectedFontSizeRange } from "@/lib/editor-font-size";
 import { notify } from "@/lib/notifications";
+import { CloseButton } from "@/components/ui/button";
 import { parseMarkdownTable } from "@/lib/markdown-table";
 import { findTextRanges } from "@/lib/prosemirror-search";
 import { autoSaveDelay } from "@/lib/auto-save";
@@ -683,7 +684,7 @@ export function PageEditor({
           <button className="icon-button" type="button" title="上一个匹配项" aria-label="上一个匹配项" disabled={!findMatches.length} onClick={() => navigateFindMatch(-1)}><ChevronUp size={16} /></button>
           <button className="icon-button" type="button" title="下一个匹配项" aria-label="下一个匹配项" disabled={!findMatches.length} onClick={() => navigateFindMatch(1)}><ChevronDown size={16} /></button>
           {findQuery && <button className="icon-button" type="button" title="清除搜索" aria-label="清除搜索" onClick={() => { setFindQuery(""); setActiveFindMatch(0); findInputRef.current?.focus(); }}><Eraser size={15} /></button>}
-          <button className="icon-button" type="button" title="关闭搜索" aria-label="关闭搜索" onClick={closePageFind}><X size={15} /></button>
+          <CloseButton label="关闭搜索" onClick={closePageFind} />
               </PopoverContent>
           </Popover>
           </div>
@@ -811,7 +812,7 @@ export function PageEditor({
       </div>
       {message && status !== "conflict" && <div className="editor-inline-error" role="alert">{message}</div>}
       {status === "conflict" && !conflictDismissed && <section className="conflict-toast" role="alertdialog" aria-labelledby="conflict-title" aria-describedby="conflict-description">
-        <div className="conflict-toast-heading"><AlertTriangle size={19} /><strong id="conflict-title">检测到版本冲突</strong><button className="icon-button" type="button" aria-label="收起冲突提示" title="稍后处理" onClick={() => setConflictDismissed(true)}><X size={15} /></button></div>
+        <div className="conflict-toast-heading"><AlertTriangle size={19} /><strong id="conflict-title">检测到版本冲突</strong><CloseButton label="收起冲突提示" title="稍后处理" onClick={() => setConflictDismissed(true)} /></div>
         <p id="conflict-description">此页面已在其他位置更新。你的本地内容仍保留，请选择要保留的版本。</p>
         <div className="conflict-toast-actions">
           <button className="button-outline" type="button" onClick={() => void loadServerVersion()}>加载服务器版本</button>

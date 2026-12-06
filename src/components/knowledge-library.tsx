@@ -5,6 +5,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { getKnowledgeCatalog, subscribeKnowledge, knowledgeRequest, type KnowledgeSummary } from "@/lib/knowledge-client";
 import { useFormDialog } from "@/components/ui/dialog";
 import { notify } from "@/lib/notifications";
+import { FilterField } from "@/components/ui/filter-field";
 
 export const refreshKnowledge = () => window.dispatchEvent(new Event("cloud-notebook:knowledge-change"));
 export const openKnowledge = (id: string, editing = false) => window.dispatchEvent(new CustomEvent("cloud-notebook:knowledge-open", { detail: { id, editing } }));
@@ -40,7 +41,7 @@ export function KnowledgeLibrary({ onImport }: { onImport: (file: File) => void 
   }
   return <section className="knowledge-library" aria-label="知识库">
     <header className="knowledge-library-heading">
-      <div className="knowledge-library-title"><h1 className="text-ui-title"><LibraryBig size={24} />知识库</h1><p className="text-ui-secondary">记录独立知识，在笔记中用 @ 建立关联。</p></div>
+      <div className="knowledge-library-title"><h1 className="ui-page-title"><LibraryBig size={24} />知识库</h1><p className="ui-page-description">记录独立知识，在笔记中用 @ 建立关联。</p></div>
       <div className="knowledge-library-actions">
         <input ref={importInput} hidden type="file" accept=".cnf" aria-label="导入知识库文件" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) onImport(file); }} />
         <DropdownMenu.Root>
@@ -54,8 +55,8 @@ export function KnowledgeLibrary({ onImport }: { onImport: (file: File) => void 
       </div>
     </header>
     <div className="knowledge-library-filters">
-      <label className="knowledge-search"><Search size={17} aria-hidden="true" /><input type="search" aria-label="搜索知识库" placeholder="搜索名称、别名或正文" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
-      <label className="knowledge-sort"><ArrowDownWideNarrow size={16} aria-hidden="true" /><select aria-label="词条排序" value={sort} onChange={(event) => setSort(event.target.value)}><option value="updated">最近修改</option><option value="created">最近创建</option><option value="title">名称排序</option></select></label>
+      <FilterField className="knowledge-search" icon={<Search size={17} aria-hidden="true" />}><input type="search" aria-label="搜索知识库" placeholder="搜索名称、别名或正文" value={query} onChange={(event) => setQuery(event.target.value)} /></FilterField>
+      <FilterField className="knowledge-sort" icon={<ArrowDownWideNarrow size={16} aria-hidden="true" />}><select aria-label="词条排序" value={sort} onChange={(event) => setSort(event.target.value)}><option value="updated">最近修改</option><option value="created">最近创建</option><option value="title">名称排序</option></select></FilterField>
     </div>
     <div className="knowledge-list-caption"><span>{query ? "搜索结果" : "全部词条"} · {visible.length}</span><span role="status">{loading ? "正在查找…" : ""}</span></div>
     <div className="knowledge-entry-list" aria-busy={loading}>

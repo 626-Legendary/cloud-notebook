@@ -179,8 +179,8 @@ export default function AdminAssetsPage() {
   const summary = result?.summary;
 
   return <>
-    <h1 className="admin-title">图片存储清理</h1>
-    <p className="admin-description">引用数按当前页面、历史版本、封面或垃圾箱资源对象计数；垃圾箱内容仍会保护图片。清理会重新检查引用；完整文件先隔离，无引用的缺失文件仅移除数据库记录。</p>
+    <h1 className="admin-title ui-page-title">图片存储清理</h1>
+    <p className="admin-description ui-page-description">引用数按当前页面、历史版本、封面或垃圾箱资源对象计数；垃圾箱内容仍会保护图片。清理会重新检查引用；完整文件先隔离，无引用的缺失文件仅移除数据库记录。</p>
     {error && <p className="form-error" role="alert"><AlertCircle size={15} />{error}</p>}
     {notice && <p className="form-success" role="status">{notice}</p>}
     {!result ? <div className="status-line">正在扫描图片存储...</div> : <>

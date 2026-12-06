@@ -29,6 +29,8 @@ test("home cards, cover crop/zoom/cancel, brand navigation, sidebar hierarchy an
   await expect(page.getByTitle("导出 / 打印", { exact: true })).toBeVisible();
   await page.getByTitle("编辑封面", { exact: true }).click();
   const edit = page.getByRole("dialog", { name: "编辑封面", exact: true });
+  await expect(edit.getByRole("heading")).toHaveCSS("font-size", "20px");
+  await expect(edit.getByRole("heading")).toHaveCSS("font-weight", "600");
   const sourceImage = await page.evaluate(() => {
     const canvas = document.createElement("canvas"); canvas.width = 400; canvas.height = 200;
     const context = canvas.getContext("2d")!;
@@ -39,6 +41,11 @@ test("home cards, cover crop/zoom/cancel, brand navigation, sidebar hierarchy an
   await edit.getByLabel("选择封面图片").setInputFiles({ name: "crop-regions.png", mimeType: "image/png", buffer: Buffer.from(sourceImage, "base64") });
   const crop = page.getByRole("dialog", { name: "裁剪笔记本封面", exact: true });
   await expect(crop.getByRole("img", { name: "裁剪预览", exact: true })).toBeVisible();
+  await expect(crop.getByRole("heading")).toHaveCSS("font-size", "20px");
+  await expect(crop.getByRole("heading")).toHaveCSS("font-weight", "600");
+  const cropBounds = (await crop.boundingBox())!;
+  const confirmBounds = (await crop.getByRole("button", { name: "确认裁剪", exact: true }).boundingBox())!;
+  expect(confirmBounds.y + confirmBounds.height).toBeLessThan(cropBounds.y + cropBounds.height);
   await crop.getByLabel("封面缩放").fill("2");
   const viewport = crop.getByRole("group"); const box = (await viewport.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down();

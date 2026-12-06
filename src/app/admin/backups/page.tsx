@@ -40,8 +40,8 @@ export default function AdminBackupsPage() {
     } catch (cause) { setError(cause instanceof Error ? cause.message : "无法删除备份"); }
   }
   return <>
-    <h1 className="admin-title">数据备份</h1>
-    <p className="admin-description">完整备份包括 SQLite 数据库与图片附件；备份存放于服务器本地，请定期下载到其他设备。</p>
+    <h1 className="admin-title ui-page-title">数据备份</h1>
+    <p className="admin-description ui-page-description">完整备份包括 SQLite 数据库与图片附件；备份存放于服务器本地，请定期下载到其他设备。</p>
     <div style={{ marginBottom: 16 }}><button className="button-primary" disabled={pending} onClick={() => void create()}><Plus size={14} />{pending ? "正在创建..." : "立即创建备份"}</button></div>
     {error && <p className="form-error" role="alert">{error}</p>}
     <section className="admin-section">

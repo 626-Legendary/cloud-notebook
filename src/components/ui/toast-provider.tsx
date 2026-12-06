@@ -1,6 +1,7 @@
 "use client";
 
-import { Check, Info, OctagonAlert, TriangleAlert, X } from "lucide-react";
+import { Check, Info, OctagonAlert, TriangleAlert } from "lucide-react";
+import { CloseButton } from "@/components/ui/button";
 import { ReactNode, createContext, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { NotificationDetail } from "@/lib/notifications";
@@ -101,7 +102,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         >
           <Icon size={17} aria-hidden="true" />
           <span>{toast.message}</span>
-          <button type="button" aria-label="关闭通知" onClick={() => dismiss(toast.id)}><X size={15} /></button>
+          <CloseButton label="关闭通知" onClick={() => dismiss(toast.id)} />
         </div>;
       })}
     </div>;

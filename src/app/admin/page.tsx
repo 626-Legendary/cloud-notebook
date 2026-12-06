@@ -23,8 +23,8 @@ export default function AdminOverviewPage() {
     { title: "图片占用", value: data ? formatSize(data.storageBytes) : "—", icon: HardDrive }
   ];
   return <>
-    <h1 className="admin-title">系统概览</h1>
-    <p className="admin-description">Cloud Notebook 运行状态与数据概况</p>
+    <h1 className="admin-title ui-page-title">系统概览</h1>
+    <p className="admin-description ui-page-description">Cloud Notebook 运行状态与数据概况</p>
     {error && <p className="form-error" role="alert">{error}</p>}
     <div className="metric-grid admin-overview-metrics">{items.map((item) => <section className="metric-card" key={item.title}>
       <span style={{ display: "flex", alignItems: "center", gap: 7 }}><item.icon size={14} />{item.title}</span><strong>{item.value}</strong>

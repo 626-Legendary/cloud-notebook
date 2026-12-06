@@ -28,42 +28,20 @@ export function AdminRegistrationSwitch({ initialEnabled }: { initialEnabled: bo
   }
 
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 12, minHeight: 42 }}>
+    <div className="registration-setting">
       <button
         type="button"
+        className="registration-switch"
         role="switch"
         aria-checked={enabled}
         aria-label="允许新用户注册"
         disabled={pending}
         onClick={() => void handleToggle()}
-        style={{
-          position: "relative",
-          width: 46,
-          height: 28,
-          borderRadius: 999,
-          border: "1px solid rgba(0,0,0,0.15)",
-          background: enabled ? "#3A3E5A" : "#dfe3ee",
-          cursor: pending ? "not-allowed" : "pointer",
-          transition: "all 0.2s ease",
-          padding: 0
-        }}
       >
-        <span
-          style={{
-            position: "absolute",
-            top: 3,
-            left: enabled ? 22 : 3,
-            width: 18,
-            height: 18,
-            borderRadius: "50%",
-            background: "#fff",
-            boxShadow: "0 1px 3px rgba(0,0,0,0.18)",
-            transition: "all 0.2s ease"
-          }}
-        />
+        <span aria-hidden="true" />
       </button>
       <span>{enabled ? "已开启" : "已关闭"}</span>
-      {error && <span role="alert" style={{ color: "var(--destructive, #b42318)" }}>{error}</span>}
+      {error && <span role="alert" className="form-error">{error}</span>}
     </div>
   );
 }

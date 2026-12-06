@@ -27,6 +27,7 @@
 }
 
 /* Tailwind v4 semantic utilities; existing text-sm/xs/base stay unchanged. */
+@source inline("text-ui-caption text-ui-secondary text-ui-body text-ui-heading text-ui-title");
 @theme inline {
   --text-ui-caption: var(--ui-caption);
   --text-ui-secondary: var(--ui-secondary);

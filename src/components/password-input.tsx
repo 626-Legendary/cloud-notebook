@@ -10,34 +10,20 @@ export const PasswordInput = forwardRef<HTMLInputElement, ComponentPropsWithoutR
   const [showPassword, setShowPassword] = useState(false);
 
   return (
-    <div style={{ position: "relative" }}>
+    <div className="password-field">
       <Input
         {...props}
         ref={ref}
         type={showPassword ? "text" : "password"}
-        className={`${className} pr-10`.trim()}
+        className={className}
         aria-label={props["aria-label"] ?? "密码"}
       />
       <button
         type="button"
+        className="password-visibility"
         aria-label={showPassword ? "隐藏密码" : "显示密码"}
         onClick={() => setShowPassword((current) => !current)}
         onMouseDown={(event) => event.preventDefault()}
-        style={{
-          position: "absolute",
-          right: 8,
-          top: "50%",
-          transform: "translateY(-50%)",
-          display: "grid",
-          placeItems: "center",
-          width: 28,
-          height: 28,
-          border: "none",
-          borderRadius: 8,
-          background: "transparent",
-          color: "#5a5f6f",
-          cursor: "pointer"
-        }}
       >
         {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
       </button>

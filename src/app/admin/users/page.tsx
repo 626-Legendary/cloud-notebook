@@ -117,7 +117,7 @@ export default function AdminUsersPage() {
   }
   return <>
     {conflictDialog}
-    <h1 className="admin-title">注册用户</h1><p className="admin-description">查看用户数据使用情况、重置密码或导出用户数据</p>
+    <h1 className="admin-title ui-page-title">注册用户</h1><p className="admin-description ui-page-description">查看用户数据使用情况、重置密码或导出用户数据</p>
     {error && <p className="form-error" role="alert">{error}</p>}
     {success && <p className="form-success" role="status">{success}</p>}
     {temporaryPassword && <div className="admin-section" style={{ marginBottom: 15 }}>

@@ -105,6 +105,7 @@ docker compose -f docker-compose.e2e.yml down
 | 保存、版本、草稿 | `unit/save-coordination.test.ts`、`e2e/save-lifecycle.spec.ts` |
 | 编辑器空闲／实例生命周期 | `e2e/editor-idle.spec.ts`；原理见 [MEMORY_AUDIT](../docs/MEMORY_AUDIT.md) |
 | 字号与文档／打印隔离 | `unit/ui-typography.test.ts`、`integration/ui-typography-migration.test.ts`、`e2e/typography.spec.ts` |
+| 共享界面与弹窗行为 | `unit/ui-design-contracts.test.ts`（变量、关闭控件、Radix 及内联颜色边界）、`e2e/ui-consistency.spec.ts`（同级导航／筛选、Tab／Esc／焦点返回、恢复后编辑器替换、嵌套确认及主题／禁用状态）、`e2e/notebook-home-crop.spec.ts`（裁剪标题与底部按钮可见性） |
 | 正文默认／选区字号 | `unit/editor-font-size.test.ts`、`e2e/editor-workspace.spec.ts`（继承字号、显式字号、混合选区与读取不改写） |
 | 快捷键、退出 | `unit/keyboard-shortcuts.test.ts`、`e2e/keyboard-logout-layout.spec.ts` |
 | 知识库、引用、IME | `integration/knowledge.test.ts`、`unit/knowledge-mention-plugin.test.ts`、`e2e/knowledge-workspace.spec.ts`、`e2e/knowledge-input-admin.spec.ts` |

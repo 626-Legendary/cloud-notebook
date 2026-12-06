@@ -36,6 +36,8 @@
 | 焦点 | `--focus-ring` | `var(--…)`，需要淡化时通过混色派生 |
 | 次要／辅助文字 | `--ui-text-secondary` / `--ui-text-muted` | `var(--…)` |
 | 成功／警告／危险／链接 | `--ui-text-success` / `--ui-text-warning` / `--ui-text-danger` / `--ui-text-link` | `var(--…)` |
+| 危险按钮填充／文字 | `--danger-surface` / `--danger-foreground` | `var(--…)`，独立于危险说明文字，保证浅深色按钮对比度 |
+| 开关轨道／滑块 | `--switch-on` / `--switch-off` / `--switch-thumb` | `var(--…)`，由主操作色、中性边框和纸张角色派生 |
 
 浅／深色为同一角色的两组值，不是两套组件系统。HSL 通道变量与完整色值变量不能混用语法。本文不再维护与实际值不同的“目标色板”；改色必须在权威定义处进行，并验证所有消费者。
 
@@ -59,6 +61,22 @@
 ## 5. 复用组件与交互
 
 先检查 [`src/components/ui`](../src/components/ui)、现有 Radix 用法及全局样式。已有按钮、表单、Dialog、菜单、Popover、Toast、ScrollArea 能满足需求时不得复制另一套。
+
+### 共享组件与样式入口
+
+| 能力 | 权威入口与使用方式 |
+| --- | --- |
+| 按钮／关闭操作 | `ui/button.tsx` 的 `Button`／`CloseButton`；已有原生按钮消费 `.button-*` 共用样式，关闭图标由 `CloseButton` 统一，不复制 X 按钮 |
+| 输入／密码／筛选 | `ui/input.tsx`、`password-input.tsx`、`ui/filter-field.tsx`；知识库和垃圾箱检索／筛选复用 `FilterField` |
+| 通用表单／确认 | `ui/dialog.tsx` 的 `useFormDialog`、`ui/alert-dialog.tsx` 的 `useConfirm`；不另写原生 confirm 或表单弹窗 |
+| 标准内容弹窗 | `ui/dialog.tsx` 的 `Modal`；版本历史、导出、全局搜索、登录设备共用焦点管理、标题及关闭行为。`ui/dialog-focus.ts` 的 `useDialogFocus` 负责程序打开的弹窗／表单／嵌套确认焦点返回；复杂词条／裁剪等继续组合 Radix，保留忙碌／保存边界 |
+| 页面／弹窗标题 | `globals.css` 的 `.ui-page-title`、`.ui-page-description`、`.ui-dialog-title`；页面标题半粗，说明使用 secondary，正文标题不消费这些角色 |
+| 导航／禁用／焦点 | 复用现有导航、按钮和 `--focus-ring` 规则；知识库与垃圾箱共用字号及选中状态，禁用控件统一变淡并显示禁用指针，悬停不伪装可操作 |
+
+该索引只指向权威实现，不另复制字号表或主题数值。新增组件前先检查现有 API；只有多个实际消费者需要且现有组合不能表达时才扩展。维护时检查最终级联和同组消费者，不能仅靠禁止硬编码的单元测试推断视觉一致。
+
+模态框使用 Radix 管理 Tab／Shift+Tab 循环和 Esc；程序打开的弹窗记录并恢复发起控件焦点，菜单发起时提供稳定的返回目标。嵌套确认只关闭最上层，后台控件不可获得焦点；忙碌期间保留既有禁止关闭和保存约束。统一关闭图标为 16px，关闭按钮保留中文名称。
+裁剪弹窗固定标题与底部操作，中间内容独立滚动，较矮窗口也应完整显示确认与取消按钮。
 
 | 组件 | 规则 |
 | --- | --- |

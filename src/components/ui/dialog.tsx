@@ -1,10 +1,48 @@
 "use client";
 
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { createContext, ReactNode, useCallback, useContext, useRef, useState } from "react";
+import { createContext, ReactNode, useCallback, useContext, useId, useRef, useState, type RefObject } from "react";
 
 import { CoverCropDialog } from "@/components/cover-crop-dialog";
 import { notify } from "@/lib/notifications";
+import { CloseButton } from "@/components/ui/button";
+import { useDialogFocus } from "@/components/ui/dialog-focus";
+
+type ModalProps = {
+  title: string;
+  titleId?: string;
+  closeLabel?: string;
+  onClose: () => void;
+  children: ReactNode;
+  actions?: ReactNode;
+  footer?: ReactNode;
+  className?: string;
+  busy?: boolean;
+  initialFocusRef?: RefObject<HTMLElement | null>;
+  returnFocusRef?: RefObject<HTMLElement | null>;
+  fallbackFocusRef?: RefObject<HTMLElement | null>;
+};
+
+// Programmatic dialogs have no Radix Trigger, so retain their opening control.
+export function Modal({ title, titleId, closeLabel = "关闭", onClose, children, actions, footer, className = "", busy = false, initialFocusRef, returnFocusRef, fallbackFocusRef }: ModalProps) {
+  const generatedTitleId = useId();
+  const resolvedTitleId = titleId ?? generatedTitleId;
+  const { restoreFocus } = useDialogFocus({ returnFocusRef, fallbackFocusRef });
+  return <DialogPrimitive.Root open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
+    <DialogPrimitive.Portal>
+      <DialogPrimitive.Overlay className="modal-overlay" />
+      <DialogPrimitive.Content className={`modal-card workspace-modal ${className}`.trim()} aria-labelledby={resolvedTitleId} aria-describedby={undefined}
+        onEscapeKeyDown={(event) => { if (busy) event.preventDefault(); }}
+        onInteractOutside={(event) => { if (busy) event.preventDefault(); }}
+        onOpenAutoFocus={(event) => { if (initialFocusRef?.current) { event.preventDefault(); initialFocusRef.current.focus(); } }}
+        onCloseAutoFocus={restoreFocus}>
+        <header className="modal-header"><DialogPrimitive.Title id={resolvedTitleId} className="ui-dialog-title">{title}</DialogPrimitive.Title><div className="modal-header-actions">{actions}<DialogPrimitive.Close asChild><CloseButton label={closeLabel} disabled={busy} /></DialogPrimitive.Close></div></header>
+        {children}
+        {footer && <footer className="modal-footer">{footer}</footer>}
+      </DialogPrimitive.Content>
+    </DialogPrimitive.Portal>
+  </DialogPrimitive.Root>;
+}
 
 type DialogField = {
   name: string;
@@ -29,6 +67,7 @@ export function FormDialogProvider({ children }: { children: ReactNode }) {
   const [files, setFiles] = useState<Record<string, File>>({});
   const [crop, setCrop] = useState<{ name: string; file: File } | null>(null);
   const resolver = useRef<((result: DialogResult) => void) | null>(null);
+  const { captureFocus, restoreFocus } = useDialogFocus();
   const finish = useCallback((result: DialogResult) => {
     resolver.current?.(result);
     resolver.current = null;
@@ -36,21 +75,22 @@ export function FormDialogProvider({ children }: { children: ReactNode }) {
     setCrop(null);
   }, []);
   const ask = useCallback<DialogContextValue>((nextRequest) => new Promise((resolve) => {
+    if (!resolver.current) captureFocus();
     resolver.current?.(null);
     resolver.current = resolve;
     setFiles({});
     setCrop(null);
     setValues(Object.fromEntries(nextRequest.fields.map((field) => [field.name, field.value ?? ""])));
     setRequest(nextRequest);
-  }), []);
+  }), [captureFocus]);
 
   return <DialogContext.Provider value={ask}>
     {children}
     <DialogPrimitive.Root open={request !== null} onOpenChange={(open) => { if (!open) finish(null); }}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="form-dialog-overlay" />
-        <DialogPrimitive.Content className="form-dialog-content">
-          <DialogPrimitive.Title className="form-dialog-title">{request?.title}</DialogPrimitive.Title>
+        <DialogPrimitive.Content className="form-dialog-content" onCloseAutoFocus={restoreFocus}>
+          <DialogPrimitive.Title className="form-dialog-title ui-dialog-title">{request?.title}</DialogPrimitive.Title>
           <form onSubmit={(event) => { event.preventDefault(); finish({ values, files }); }}>
             {request?.fields.map((field) => <label className="form-dialog-field" key={field.name}>
               <span>{field.label}</span>

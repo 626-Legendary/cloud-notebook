@@ -5,8 +5,8 @@ import { getRegistrationEnabled } from "@/lib/system-settings";
 export default async function AdminSettingsPage() {
   const registrationEnabled = await getRegistrationEnabled();
   return <>
-    <h1 className="admin-title text-ui-title">系统设置</h1>
-    <p className="admin-description">部署与恢复操作说明</p>
+    <h1 className="admin-title ui-page-title">系统设置</h1>
+    <p className="admin-description ui-page-description">部署与恢复操作说明</p>
     <div className="admin-settings-sections">
     <section className="admin-section">
       <h2 className="text-ui-heading">界面显示</h2>

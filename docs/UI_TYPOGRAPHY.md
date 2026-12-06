@@ -6,11 +6,13 @@
 
 [`src/app/typography.css`](../src/app/typography.css) 是 UI 字号数值的唯一来源，定义紧凑、标准（默认）、大号三档，并通过 Tailwind v4 `@theme inline` 暴露语义类。文档不复制像素表；调整数值必须修改该文件并验证层级。
 
+五个语义字号类作为公共 UI 接口通过 `@source inline` 保持生成；组件改用共享样式类后，也不能因当前没有直接消费者而删除这些工具类。
+
 | 角色 | Tailwind 类 | CSS 变量 |
 | --- | --- | --- |
 | 辅助说明／时间 | `text-ui-caption` | `--ui-caption` |
 | 菜单／按钮／状态文字 | `text-ui-secondary` | `--ui-secondary` |
-| 主要信息／导航 | `text-ui-body` | `--ui-body` |
+| 主要信息／列表主项 | `text-ui-body` | `--ui-body` |
 | 面板／分区标题 | `text-ui-heading` | `--ui-heading` |
 | 页面标题／重要统计 | `text-ui-title` | `--ui-title` |
 
@@ -18,6 +20,7 @@
 - 紧凑档不继续压低辅助文字；字号相同时通过颜色、字重和空间区分。普通控件不滥用粗体。
 - 知识库名称用 body，摘要／按钮／联想主文字用 secondary，别名／时间／提示用 caption；词条正文不使用 UI token。
 - Lucide `size`、`width`、`height` 属于图标几何尺寸，不是文字字号。
+- 侧栏导航（文件夹、笔记本、知识库、垃圾箱和管理导航）统一采用 secondary；品牌名称采用 body。页面标题及其说明分别使用共享 `.ui-page-title`／`.ui-page-description`，弹窗标题使用 `.ui-dialog-title`；样式入口及组件索引见主设计规范。
 
 ## 2. 偏好与持久化
 

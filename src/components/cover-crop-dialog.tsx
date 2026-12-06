@@ -2,9 +2,10 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
 import { useEffect, useRef, useState } from "react";
-import { X, Move, RotateCcw } from "lucide-react";
+import { Move, RotateCcw } from "lucide-react";
 import { safeFileName } from "@/lib/filename";
 import { notify } from "@/lib/notifications";
+import { CloseButton } from "@/components/ui/button";
 
 // Same 16 / 8.6 ratio as the existing notebook-cover-card.
 const ratio = 16 / 8.6;
@@ -54,7 +55,7 @@ export function CoverCropDialog({ file, onCancel, onConfirm }: { file: File; onC
     <Dialog.Portal>
       <Dialog.Overlay className="form-dialog-overlay crop-overlay" />
       <Dialog.Content className="form-dialog-content cover-crop-dialog" onEscapeKeyDown={(event) => { if (busy) event.preventDefault(); }} onInteractOutside={(event) => { if (busy) event.preventDefault(); }}>
-        <header className="modal-header"><Dialog.Title>裁剪笔记本封面</Dialog.Title><Dialog.Close className="icon-button" aria-label="取消裁剪" disabled={busy}><X size={16} /></Dialog.Close></header>
+        <header className="modal-header"><Dialog.Title className="ui-dialog-title">裁剪笔记本封面</Dialog.Title><Dialog.Close asChild><CloseButton label="取消裁剪" disabled={busy} /></Dialog.Close></header>
         <div className="modal-body">
           <Dialog.Description className="cover-crop-description"><Move size={15} />拖动图片调整位置，使用滑块缩放。裁剪框即为保存后的封面。</Dialog.Description>
           <div ref={setViewport} className="cover-crop-viewport" tabIndex={0} role="group" aria-label="封面裁剪区域，可拖动或使用方向键调整位置"

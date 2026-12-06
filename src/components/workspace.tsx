@@ -8,12 +8,12 @@ import dynamic from "next/dynamic";
 import Image from "next/image";
 import { useRouter, usePathname } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties, ReactNode, RefObject } from "react";
 import {
   BookOpen, LibraryBig, ChevronDown, ChevronRight,
   Download, Ellipsis, FilePlus2, FileText, Folder, FolderOpen, Laptop, MoreHorizontal, NotebookPen, Pin, PinOff, Pencil,
-  Check, ChevronRight as MenuChevron, LogOut, Moon, Sun, Monitor, UserRound, Save, Plus, Search, Settings, Trash2, X, GripVertical, PanelLeftClose,
-  PanelLeftOpen, ArrowDownWideNarrow, Image as ImageIcon
+  Check, ChevronRight as MenuChevron, LogOut, Moon, Sun, Monitor, UserRound, Save, Plus, Search, Settings, Trash2, GripVertical, PanelLeftClose,
+  PanelLeftOpen, ArrowDownWideNarrow, ListFilter, Image as ImageIcon
 } from "lucide-react";
 import {
   DndContext, DragEndEvent, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor,
@@ -25,7 +25,9 @@ import { useTheme } from "next-themes";
 import type { Folder as FolderRecord, Notebook, Page } from "@/db/schema";
 import { formatRelative } from "@/lib/time";
 import { useConfirm } from "@/components/ui/alert-dialog";
-import { useFormDialog } from "@/components/ui/dialog";
+import { useFormDialog, Modal } from "@/components/ui/dialog";
+import { CloseButton } from "@/components/ui/button";
+import { FilterField } from "@/components/ui/filter-field";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { autoSaveOptions } from "@/lib/auto-save";
@@ -119,6 +121,9 @@ export function Workspace({ appVersion }: { appVersion: string }) {
   const [editCoverPreview, setEditCoverPreview] = useState("");
   const [settings, setSettings] = useState<Settings>({ theme: "system", autoSaveMode: "realtime", sidebarCollapsed: false });
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(new Set());
+  const settingsTriggerRef = useRef<HTMLButtonElement>(null);
+  const editorRegionRef = useRef<HTMLElement>(null);
+  const globalSearchInputRef = useRef<HTMLInputElement>(null);
   const [modal, setModal] = useState<"devices" | "history" | "global-search" | "export" | null>(null);
   const [globalQuery, setGlobalQuery] = useState("");
   const [globalResults, setGlobalResults] = useState<SearchResult[]>([]);
@@ -182,8 +187,8 @@ export function Workspace({ appVersion }: { appVersion: string }) {
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
       if (matchesShortcut(event, "f", true)) {
-        if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
         event.preventDefault();
         setGlobalQuery("");
         setGlobalResults([]);
@@ -861,7 +866,7 @@ export function Workspace({ appVersion }: { appVersion: string }) {
       <aside className="sidebar">
         <div className="brand-row">
           <a className="brand-home-link" href="/app" onClick={(event) => { if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); void goHome(); }}><span className="brand-small"><Image src="/icon.png" alt="" width={24} height={24} unoptimized /></span><span>Cloud Notebook</span></a>
-          <button className="icon-button mobile-sidebar-close" title="关闭导航" aria-label="关闭导航" onClick={() => setShowSidebar(false)}><X size={16} /></button>
+          <CloseButton className="mobile-sidebar-close" label="关闭导航" onClick={() => setShowSidebar(false)} />
         </div>
         <div className="sidebar-brand-divider" />
         <button className={`sidebar-knowledge-button ${knowledgeOpen ? "active" : ""}`} type="button" aria-current={knowledgeOpen ? "page" : undefined} onClick={() => void (async () => { try { if (selectedPage) await flushPageEdits(selectedPage.id); setKnowledgeOpen(true); setTrashOpen(false); setShowSidebar(false); refreshKnowledge(); } catch (error) { setError(error instanceof Error ? error.message : "请先保存页面"); } })()}><LibraryBig size={15} />知识库</button>
@@ -952,7 +957,7 @@ export function Workspace({ appVersion }: { appVersion: string }) {
           <span className="user-avatar">{user?.username?.slice(0, 1).toLocaleUpperCase() ?? "U"}</span>
           <div className="sidebar-account"><span className="user-name" title={user?.username}>{user?.username ?? "正在加载"}</span><span>Unlimited Access</span></div>
           <DropdownMenu.Root>
-            <DropdownMenu.Trigger asChild><button className="icon-button" title="账号与设置" aria-label="账号与设置"><Settings size={17} /></button></DropdownMenu.Trigger>
+            <DropdownMenu.Trigger asChild><button ref={settingsTriggerRef} className="icon-button" title="账号与设置" aria-label="账号与设置"><Settings size={17} /></button></DropdownMenu.Trigger>
             <DropdownMenu.Portal><DropdownMenu.Content className="menu-content" align="end" sideOffset={5}>
               <DropdownMenu.Label className="settings-menu-label">账号与设置</DropdownMenu.Label>
               <DropdownMenu.Sub><DropdownMenu.SubTrigger className="menu-item"><Database size={16} />数据管理<MenuChevron className="menu-chevron" size={14} /></DropdownMenu.SubTrigger><DropdownMenu.Portal><DropdownMenu.SubContent className="menu-content" sideOffset={6}><DropdownMenu.Item className="menu-item" onSelect={() => window.dispatchEvent(new Event("cloud-notebook:reference-check"))}>引用管理</DropdownMenu.Item></DropdownMenu.SubContent></DropdownMenu.Portal></DropdownMenu.Sub>
@@ -1005,7 +1010,7 @@ export function Workspace({ appVersion }: { appVersion: string }) {
 
           <div className="panel-heading-actions">
             <button className="icon-button" title="新建页面" aria-label="新建页面" onClick={() => void createPage()}><FilePlus2 size={17} /></button>
-            <button className="icon-button mobile-pages-close" title="关闭页面列表" aria-label="关闭页面列表" onClick={() => setShowPages(false)}><X size={16} /></button>
+            <CloseButton className="mobile-pages-close" label="关闭页面列表" onClick={() => setShowPages(false)} />
           </div>
         </div>
         <div className="sidebar-brand-divider pages-panel-divider" role="separator" aria-orientation="horizontal" />
@@ -1065,17 +1070,17 @@ export function Workspace({ appVersion }: { appVersion: string }) {
         <PanelResizer width={pagesPanelWidth} onChange={setPagesPanelWidth} />
       </section>}
 
-      <section className="editor-panel">
+      <section className="editor-panel" ref={editorRegionRef} tabIndex={-1} aria-label="文档工作区">
         {(knowledgeOpen || trashOpen) && <header className="editor-topbar workspace-view-topbar"><button className="icon-button mobile-nav-toggle" aria-label="显示文件夹" onClick={() => setShowSidebar(true)}><Folder size={16} /></button><button className="button-subtle" onClick={() => { if (trashOpen) setTrashOpen(false); else setKnowledgeOpen(false); }}><ArrowLeft size={16} />返回</button></header>}
         {trashOpen ? (      <div className="trash-workspace">
         <section className="trash-page" aria-labelledby="trash-title">
           <header className="trash-page-heading">
-            <div className="trash-page-title"><h1 id="trash-title" className="text-ui-title"><Trash2 size={24} aria-hidden="true" />垃圾箱</h1><p className="text-ui-secondary">已删除的内容保留 7 天</p></div>
+            <div className="trash-page-title"><h1 id="trash-title" className="ui-page-title"><Trash2 size={24} aria-hidden="true" />垃圾箱</h1><p className="ui-page-description">已删除的内容保留 7 天</p></div>
             {trashItems.length > 0 && <div className="trash-header-actions">
               <button className="button-subtle destructive" type="button" onClick={() => void emptyTrash()}>清空垃圾箱</button>
             </div>}
           </header>
-          <div className="trash-filters"><input className="control-input" aria-label="搜索垃圾箱" placeholder="搜索垃圾箱" value={trashQuery} onChange={(event) => setTrashQuery(event.target.value)} /><select className="control-input" aria-label="垃圾箱类型" value={trashType} onChange={(event) => setTrashType(event.target.value)}><option value="all">全部类型</option><option value="notebook">笔记本</option><option value="page">页面</option></select></div>
+          <div className="trash-filters"><FilterField icon={<Search size={17} aria-hidden="true" />}><input type="search" aria-label="搜索垃圾箱" placeholder="搜索垃圾箱" value={trashQuery} onChange={(event) => setTrashQuery(event.target.value)} /></FilterField><FilterField icon={<ListFilter size={16} aria-hidden="true" />}><select aria-label="垃圾箱类型" value={trashType} onChange={(event) => setTrashType(event.target.value)}><option value="all">全部类型</option><option value="notebook">笔记本</option><option value="page">页面</option></select></FilterField></div>
           <div className="trash-list">
             {!trashItems.length ? <p className="status-line">垃圾箱为空</p> : trashItems.filter((item) => (trashType === "all" || item.type === trashType) && item.title.toLowerCase().includes(trashQuery.toLowerCase())).map((item) => <div className="trash-item" key={`${item.type}:${item.id}`}>
               <div className="trash-item-info">
@@ -1133,7 +1138,7 @@ export function Workspace({ appVersion }: { appVersion: string }) {
         <Dialog.Portal>
           <Dialog.Overlay className="form-dialog-overlay" />
           <Dialog.Content className="form-dialog-content notebook-edit-dialog" onEscapeKeyDown={(event) => { if (coverSavingRef.current) event.preventDefault(); }} onInteractOutside={(event) => { if (coverSavingRef.current) event.preventDefault(); }}>
-          <header className="modal-header"><Dialog.Title>编辑封面</Dialog.Title><Dialog.Close className="icon-button" type="button" aria-label="关闭" disabled={coverSaving}><X size={15} /></Dialog.Close></header>
+          <header className="modal-header"><Dialog.Title className="ui-dialog-title">编辑封面</Dialog.Title><Dialog.Close asChild><CloseButton disabled={coverSaving} /></Dialog.Close></header>
           <div className="modal-body">
             <div className="cover-dialog-label">笔记本封面</div>
             <div className="cover-dialog-preview">
@@ -1171,13 +1176,11 @@ export function Workspace({ appVersion }: { appVersion: string }) {
         </Dialog.Portal>
       </Dialog.Root>
       {cropFile && <CoverCropDialog file={cropFile} onCancel={() => setCropFile(null)} onConfirm={(file) => { setEditCoverFile(file); setEditCoverPreview(URL.createObjectURL(file)); setCoverRemoved(false); setCropFile(null); }} />}
-      {modal === "devices" && <DevicesModal onClose={() => setModal(null)} onLogout={() => void logout()} />}
-      {modal === "history" && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setModal(null); }}>
-        <section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="history-title">
-          <header className="modal-header"><strong id="history-title">版本历史</strong><div className="history-header-actions">{snapshots.length > 0 && <button className="button-subtle" onClick={() => void clearHistory()}>清空全部</button>}<button className="icon-button" aria-label="关闭版本历史" onClick={() => setModal(null)}><X size={15} /></button></div></header>
+      {modal === "devices" && <DevicesModal onClose={() => setModal(null)} onLogout={() => void logout()} returnFocusRef={settingsTriggerRef} />}
+      {modal === "history" && <Modal title="版本历史" titleId="history-title" closeLabel="关闭版本历史" fallbackFocusRef={editorRegionRef} onClose={() => setModal(null)} actions={snapshots.length > 0 && <button className="button-subtle" onClick={() => void clearHistory()}>清空全部</button>}>
           <div className="modal-body">
             {preview && <div className="admin-section" style={{ marginBottom: 14 }}>
-              <strong>{preview.title}</strong><pre style={{ whiteSpace: "pre-wrap", maxHeight: 160, overflow: "auto", color: "#888" }}>{plainText(preview.content).slice(0, 1400) || "空白页面"}</pre>
+              <strong>{preview.title}</strong><pre style={{ whiteSpace: "pre-wrap", maxHeight: 160, overflow: "auto", color: "var(--ui-text-muted)" }}>{plainText(preview.content).slice(0, 1400) || "空白页面"}</pre>
             </div>}
             {!snapshots.length ? <p className="status-line">还没有可用的历史版本</p> : snapshots.map((snapshot) => <div className="history-item" key={snapshot.id}>
               <div className="history-item-info"><strong>{formatRelative(snapshot.createdAt)}</strong><span>{new Date(snapshot.createdAt).toLocaleString("zh-CN")}</span></div>
@@ -1186,11 +1189,8 @@ export function Workspace({ appVersion }: { appVersion: string }) {
               <button className="icon-button" aria-label="删除历史版本" onClick={() => void deleteSnapshot(snapshot)}><Trash2 size={14} /></button>
             </div>)}
           </div>
-        </section>
-      </div>}
-      {modal === "export" && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setModal(null); }}>
-        <section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="export-title">
-          <header className="modal-header"><strong id="export-title">选择导出范围</strong><button className="icon-button" type="button" aria-label="关闭" onClick={() => setModal(null)}><X size={15} /></button></header>
+      </Modal>}
+      {modal === "export" && <Modal title="选择导出范围" titleId="export-title" fallbackFocusRef={editorRegionRef} onClose={() => setModal(null)}>
           <div className="modal-body export-options">
             <label><input type="radio" name="export-scope" checked={exportScope === "page"} onChange={() => setExportScope("page")} />当前页面</label>
             <label><input type="radio" name="export-scope" checked={exportScope === "notebook"} onChange={() => setExportScope("notebook")} />当前笔记本</label>
@@ -1200,12 +1200,9 @@ export function Workspace({ appVersion }: { appVersion: string }) {
               <button className="button-outline" type="button" onClick={() => setModal(null)}>取消</button>
             </div>
           </div>
-        </section>
-      </div>}
-      {modal === "global-search" && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setModal(null); }}>
-        <section className="modal-card global-search-dialog" role="dialog" aria-modal="true" aria-labelledby="global-search-title">
-          <header className="modal-header"><strong id="global-search-title">全局搜索</strong><button className="icon-button" type="button" aria-label="关闭搜索" onClick={() => setModal(null)}><X size={15} /></button></header>
-          <div className="global-search-input"><Search size={17} /><input autoFocus value={globalQuery} onChange={(event) => {
+      </Modal>}
+      {modal === "global-search" && <Modal title="全局搜索" titleId="global-search-title" closeLabel="关闭搜索" className="global-search-dialog" fallbackFocusRef={editorRegionRef} initialFocusRef={globalSearchInputRef} onClose={() => setModal(null)}>
+          <div className="global-search-input"><Search size={17} /><input ref={globalSearchInputRef} value={globalQuery} onChange={(event) => {
             const value = event.target.value;
             setGlobalQuery(value);
             if (!value.trim()) { setGlobalResults([]); setGlobalSearchError(""); setGlobalSearchBusy(false); }
@@ -1224,8 +1221,7 @@ export function Workspace({ appVersion }: { appVersion: string }) {
               </span>
             </button>)}
           </div>
-        </section>
-      </div>}
+      </Modal>}
 
     </main>
   );
@@ -1285,7 +1281,7 @@ function SortablePageRow({ page, active, disabled, onOpen, onRename, onDelete, o
   </article>;
 }
 
-function DevicesModal({ onClose, onLogout }: { onClose: () => void; onLogout: () => void }) {
+function DevicesModal({ onClose, onLogout, returnFocusRef }: { onClose: () => void; onLogout: () => void; returnFocusRef: RefObject<HTMLButtonElement | null> }) {
   const [sessions, setSessions] = useState<{ id: string; deviceLabel: string; createdAt: string; lastActiveAt: string; current: boolean }[]>([]);
   const [sessionBusy, setSessionBusy] = useState(false);
   const [sessionError, setSessionError] = useState("");
@@ -1330,9 +1326,7 @@ function DevicesModal({ onClose, onLogout }: { onClose: () => void; onLogout: ()
     }
   }
 
-  return <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-    <section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="devices-title">
-      <header className="modal-header"><strong id="devices-title">登录设备</strong><button className="icon-button" aria-label="关闭登录设备" onClick={onClose}><X size={15} /></button></header>
+  return <Modal title="登录设备" titleId="devices-title" closeLabel="关闭登录设备" onClose={onClose} busy={sessionBusy} returnFocusRef={returnFocusRef} footer={<button className="button-primary" disabled={sessionBusy} onClick={onClose}>完成</button>}>
       <div className="modal-body">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginTop: 18 }}>
           <label className="field-label" style={{ margin: 0 }}>登录设备 · {sessions.length} 个有效会话</label>
@@ -1350,9 +1344,7 @@ function DevicesModal({ onClose, onLogout }: { onClose: () => void; onLogout: ()
           </div>)}
         </div>
       </div>
-      <footer className="modal-footer"><button className="button-primary" onClick={onClose}>完成</button></footer>
-    </section>
-  </div>;
+  </Modal>;
 }
 
 function plainText(content: string) {
