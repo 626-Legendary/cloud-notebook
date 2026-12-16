@@ -1,4 +1,5 @@
 "use client";
+import { usePendingAction } from "@/components/ui/use-pending-action";
 
 import { useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -19,6 +20,7 @@ type Props = {
 };
 
 export function ReferenceCheck({ onClose, beforeScan, onNavigate, onRepaired }: Props) {
+  const operation = usePendingAction();
   const [result, setResult] = useState<CheckResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState<CheckIssue | null>(null);
@@ -28,28 +30,32 @@ export function ReferenceCheck({ onClose, beforeScan, onNavigate, onRepaired }: 
   const [error, setError] = useState("");
 
   async function scan() {
-    if (busy) return;
-    setBusy(true); setError("");
-    try { await beforeScan(); setResult(await knowledgeRequest<CheckResult>("/api/knowledge/check", { method: "POST" })); setIssue(null); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "检查失败，请重试"); }
-    finally { setBusy(false); }
+    return operation.run(async () => {
+      if (busy) return;
+      setBusy(true); setError("");
+      try { await beforeScan(); setResult(await knowledgeRequest<CheckResult>("/api/knowledge/check", { method: "POST" })); setIssue(null); }
+      catch (cause) { setError(cause instanceof Error ? cause.message : "检查失败，请重试"); }
+      finally { setBusy(false); }
+    });
   }
 
   async function repair(action: Record<string, unknown>) {
-    if (!issue || busy) return;
-    setBusy(true); setError("");
-    try {
-      await beforeScan();
-      await knowledgeRequest("/api/knowledge/repair", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sourceType: issue.sourceType, sourceId: issue.sourceId, version: issue.version, path: issue.path, entryId: issue.entryId, label: issue.label, ...action })
-      });
-      await onRepaired(issue.sourceId, issue.sourceType);
-      refreshKnowledge(); setIssue(null);
-      setResult(await knowledgeRequest<CheckResult>("/api/knowledge/check", { method: "POST" }));
-      notify.success("已修复所选引用");
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "修复失败，请重新检查"); }
-    finally { setBusy(false); }
+    return operation.run(async () => {
+      if (!issue || busy) return;
+      setBusy(true); setError("");
+      try {
+        await beforeScan();
+        await knowledgeRequest("/api/knowledge/repair", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sourceType: issue.sourceType, sourceId: issue.sourceId, version: issue.version, path: issue.path, entryId: issue.entryId, label: issue.label, ...action })
+        });
+        await onRepaired(issue.sourceId, issue.sourceType);
+        refreshKnowledge(); setIssue(null);
+        setResult(await knowledgeRequest<CheckResult>("/api/knowledge/check", { method: "POST" }));
+        notify.success("已修复所选引用");
+      } catch (cause) { setError(cause instanceof Error ? cause.message : "修复失败，请重新检查"); }
+      finally { setBusy(false); }
+    });
   }
 
   const statistics = [

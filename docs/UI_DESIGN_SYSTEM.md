@@ -70,7 +70,7 @@
 | 输入／密码／筛选 | `ui/input.tsx`、`password-input.tsx`、`ui/filter-field.tsx`；知识库和垃圾箱检索／筛选复用 `FilterField` |
 | 通用表单／确认 | `ui/dialog.tsx` 的 `useFormDialog`、`ui/alert-dialog.tsx` 的 `useConfirm`；不另写原生 confirm 或表单弹窗 |
 | 标准内容弹窗 | `ui/dialog.tsx` 的 `Modal`；版本历史、导出、全局搜索、登录设备、关于应用共用焦点管理、标题及关闭行为。`ui/dialog-focus.ts` 的 `useDialogFocus` 负责程序打开的弹窗／表单／嵌套确认焦点返回；复杂词条／裁剪等继续组合 Radix，保留忙碌／保存边界 |
-| 操作等待 | `ui/dialog.tsx` 的 `OperationProgress`；退出登录与新建页面复用同一等待层、旋转图标与模态焦点管理，等待期间禁止 Esc／外部点击关闭及后台编辑；异步操作自行限制重复提交，并在失败后解除等待、显示错误 |
+| 操作等待 | `ui/operation-progress.tsx` 的 `OperationProgress`；退出登录与新建页面复用同一等待层、旋转图标与模态焦点管理，等待期间禁止 Esc／外部点击关闭及后台编辑；异步操作自行限制重复提交，并在失败后解除等待、显示错误 |
 | 页面／弹窗标题 | `globals.css` 的 `.ui-page-title`、`.ui-page-description`、`.ui-dialog-title`；页面标题半粗，说明使用 secondary，正文标题不消费这些角色 |
 | 导航／禁用／焦点 | 复用现有导航、按钮和 `--focus-ring` 规则；知识库与垃圾箱共用字号及选中状态，禁用控件统一变淡并显示禁用指针，悬停不伪装可操作 |
 
@@ -89,6 +89,21 @@
 | Popover | 用于短预览或选择，长内容进入完整详情，不叠加词条详情弹窗 |
 | Toast | 简短非阻塞，不用多个提示重复宣告同一结果；在编辑器中沿用现有通知锚点 |
 | Loading／错误 | 反馈明确、可重试；不因失败丢失表单或伪装成功 |
+
+### 异步操作与重复提交保护
+
+统一入口为 `ui/use-pending-action.ts` 的 `usePendingAction`、`ui/button.tsx` 的 `Button` 与 `ui/operation-progress.tsx` 的 `OperationProgress`。前者管理请求期间的同步锁，后两者只负责展示。首次操作立即执行，同一作用域忙碌时忽略重复触发；不通过定时延迟提交或自动重试写请求实现保护。
+
+- 每个组件按实际互斥范围创建 Hook。工作区创建／重命名／删除／恢复共用一个作用域，偏好设置单独一个；管理员用户操作、备份、存储清理、词条、设备和裁剪各自隔离。内部调用的刷新、保存队列不得再争抢同一把锁。
+- `await action.run(async () => { ... })` 在第一个 await 前取得锁，正常结束、取消或抛错后释放。业务处理错误并决定保留哪些输入；Hook 不发请求、不显示成功通知、不吞异常、不改变响应和授权契约。
+- 有表单或确认时，先取得锁，再打开现有 Dialog。此时保持 `message` 为空；用户确认并完成校验后，调用 `action.setMessage("正在新建笔记本…")`，再请求服务器。取消表单直接返回即可释放锁。
+- 普通提交按钮使用 `<Button pending={action.pending} pendingLabel="登录中…">登录</Button>`，统一禁用、旋转图标和 `aria-busy`。其他禁用条件仍通过 `disabled` 传入；等待文案具体说明操作，如“正在创建账号…”“正在更新密码…”“正在创建备份…”。
+- 需要阻止后台编辑或导航时，将 `Boolean(action.message)`、操作标题、`action.message` 及稳定的焦点返回目标传给 `OperationProgress`。等待中禁止 Esc／外部点击关闭；操作完成后恢复焦点。正在选择导入冲突策略时使用原弹窗内反馈，避免等待层遮住选择。
+- 登录、注册、改密及退出成功后的完整导航使用 `{ retainOnSuccess: true }`：等待持续到页面卸载，避免响应成功、导航未完成时再次提交。此模式的错误须从回调抛出，在 `run` 外捕获；失败会自动解锁。普通操作不使用该选项。
+- 已有表单失败时保留其输入；通过 `ask()` 关闭后才发请求的流程仍由业务显示错误并提供重试入口，不能因等待层关闭而宣称成功。封面上传、刷新列表等多步骤流程应区分部分成功，不能自动重复创建资源。
+- 正文保存继续使用 `page-save-queue` 的串行／flush／冲突处理；搜索继续使用取消与过期响应处理；图片上传允许多个合法请求并保留书签映射，不能套用忽略重复调用的操作锁。CNF 导入导出、封面保存和字号设置已有专用锁，保持原有职责。
+
+接入时检查慢响应期间的连续点击和连续 Enter、失败重试、取消、成功导航、焦点与嵌套确认。浏览器回归入口为 `tests/e2e/pending-actions.spec.ts`、`workspace-panels.spec.ts`、`keyboard-logout-layout.spec.ts` 和对应业务专项。
 
 ### 工作台与编辑器外围
 

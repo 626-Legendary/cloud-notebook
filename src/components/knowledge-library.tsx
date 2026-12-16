@@ -1,10 +1,12 @@
 "use client";
+import { usePendingAction } from "@/components/ui/use-pending-action";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { LibraryBig, BookOpenText, Plus, Search, ArrowDownWideNarrow, DatabaseArrowDown, DatabaseArrowUp, MoreHorizontal } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { getKnowledgeCatalog, subscribeKnowledge, knowledgeRequest, type KnowledgeSummary } from "@/lib/knowledge-client";
 import { useFormDialog } from "@/components/ui/dialog";
 import { notify } from "@/lib/notifications";
+import { Button } from "@/components/ui/button";
 import { FilterField } from "@/components/ui/filter-field";
 
 export const refreshKnowledge = () => window.dispatchEvent(new Event("cloud-notebook:knowledge-change"));
@@ -14,16 +16,19 @@ export async function downloadKnowledgeFile(url: string, fallback: string) {
   const blob = URL.createObjectURL(await response.blob()); const link = document.createElement("a"); link.href = blob; link.download = fallback; link.click(); setTimeout(() => URL.revokeObjectURL(blob), 30_000);
 }
 export function KnowledgeLibrary({ onImport }: { onImport: (file: File) => void }) {
+  const operation = usePendingAction();
   const entries = useSyncExternalStore(subscribeKnowledge, getKnowledgeCatalog, getKnowledgeCatalog);
   const [searchResults, setSearchResults] = useState<KnowledgeSummary[]>([]);
   const [query, setQuery] = useState(""), [sort, setSort] = useState("updated"), [busy, setBusy] = useState(false), [exporting, setExporting] = useState(false), [loading, setLoading] = useState(true);
   const ask = useFormDialog();
   const importInput = useRef<HTMLInputElement>(null);
   async function create() {
-    const result = await ask({ title: "新建词条", submitLabel: "创建词条", fields: [{ name: "title", label: "正式名称", required: true, maxLength: 120 }, { name: "aliases", label: "别名（用逗号分隔）", required: false, maxLength: 1000 }] });
-    if (!result || busy) return; setBusy(true);
-    try { const data = await knowledgeRequest<{ entry: KnowledgeSummary }>("/api/knowledge", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: result.values.title, aliases: result.values.aliases.split(/[,，、\n]/).map((name) => name.trim()).filter(Boolean) }) }); refreshKnowledge(); openKnowledge(data.entry.id, true); }
-    catch (error) { notify.error(error instanceof Error ? error.message : "无法创建词条"); } finally { setBusy(false); }
+    return operation.run(async () => {
+      const result = await ask({ title: "新建词条", submitLabel: "创建词条", fields: [{ name: "title", label: "正式名称", required: true, maxLength: 120 }, { name: "aliases", label: "别名（用逗号分隔）", required: false, maxLength: 1000 }] });
+      if (!result || busy) return; setBusy(true);
+      try { const data = await knowledgeRequest<{ entry: KnowledgeSummary }>("/api/knowledge", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: result.values.title, aliases: result.values.aliases.split(/[,，、\n]/).map((name) => name.trim()).filter(Boolean) }) }); refreshKnowledge(); openKnowledge(data.entry.id, true); }
+      catch (error) { notify.error(error instanceof Error ? error.message : "无法创建词条"); } finally { setBusy(false); }
+    });
   }
   useEffect(() => {
     const controller = new AbortController();
@@ -33,11 +38,13 @@ export function KnowledgeLibrary({ onImport }: { onImport: (file: File) => void 
   const visible = [...searchResults]
     .sort((a, b) => sort === "title" ? a.title.localeCompare(b.title, "zh-CN") : sort === "created" ? b.createdAt.localeCompare(a.createdAt) : b.updatedAt.localeCompare(a.updatedAt));
   async function exportLibrary() {
-    if (exporting) return;
-    setExporting(true);
-    try { await downloadKnowledgeFile("/api/knowledge/cnf", "知识库.cnf"); }
-    catch (error) { notify.error(error instanceof Error ? error.message : "导出失败"); }
-    finally { setExporting(false); }
+    return operation.run(async () => {
+      if (exporting) return;
+      setExporting(true);
+      try { await downloadKnowledgeFile("/api/knowledge/cnf", "知识库.cnf"); }
+      catch (error) { notify.error(error instanceof Error ? error.message : "导出失败"); }
+      finally { setExporting(false); }
+    });
   }
   return <section className="knowledge-library" aria-label="知识库">
     <header className="knowledge-library-heading">
@@ -51,7 +58,7 @@ export function KnowledgeLibrary({ onImport }: { onImport: (file: File) => void 
             <DropdownMenu.Item className="menu-item" disabled={exporting} onSelect={() => void exportLibrary()}><DatabaseArrowDown size={16} />{exporting ? "正在导出…" : "导出知识库"}</DropdownMenu.Item>
           </DropdownMenu.Content></DropdownMenu.Portal>
         </DropdownMenu.Root>
-        <button className="button-primary" type="button" disabled={busy} onClick={() => void create()}><Plus size={16} />新建词条</button>
+        <Button type="button" pending={busy} pendingLabel="正在新建词条…" onClick={() => void create()}><Plus size={16} />新建词条</Button>
       </div>
     </header>
     <div className="knowledge-library-filters">
@@ -64,7 +71,7 @@ export function KnowledgeLibrary({ onImport }: { onImport: (file: File) => void 
         <span className="knowledge-entry-icon"><BookOpenText size={19} /></span>
         <span className="knowledge-entry-main"><span className="knowledge-entry-heading"><strong title={entry.title}>{entry.title}</strong><time dateTime={entry.updatedAt} title={`最后修改：${new Date(entry.updatedAt).toLocaleString("zh-CN")}`}>{new Date(entry.updatedAt).toLocaleDateString("zh-CN", { month: "long", day: "numeric" })}</time></span><span className="knowledge-entry-summary">{entry.summary || "暂无内容"}</span>{entry.aliases.length > 0 && <span className="knowledge-entry-aliases" title={entry.aliases.join("、")}>{entry.aliases.join(" · ")}</span>}</span>
       </button>)}
-      {!loading && !visible.length && <div className="knowledge-empty"><LibraryBig size={36} /><h2 className="text-ui-heading">{query ? "没有找到匹配的词条" : "从一个词条开始"}</h2><p>{query ? "试试其他名称、别名或关键词。" : "可以记录简短定义，也可以写一篇完整的知识文章。"}</p>{!query && !entries.length && <button className="button-primary" onClick={() => void create()} disabled={busy}><Plus size={16} />创建第一个词条</button>}</div>}
+      {!loading && !visible.length && <div className="knowledge-empty"><LibraryBig size={36} /><h2 className="text-ui-heading">{query ? "没有找到匹配的词条" : "从一个词条开始"}</h2><p>{query ? "试试其他名称、别名或关键词。" : "可以记录简短定义，也可以写一篇完整的知识文章。"}</p>{!query && !entries.length && <Button onClick={() => void create()} pending={busy} pendingLabel="正在新建词条…"><Plus size={16} />创建第一个词条</Button>}</div>}
     </div>
   </section>;
 }

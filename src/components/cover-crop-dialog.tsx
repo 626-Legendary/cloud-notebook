@@ -1,4 +1,5 @@
 "use client";
+import { usePendingAction } from "@/components/ui/use-pending-action";
 
 import * as Dialog from "@radix-ui/react-dialog";
 import { useEffect, useRef, useState } from "react";
@@ -11,6 +12,7 @@ import { CloseButton } from "@/components/ui/button";
 const ratio = 16 / 8.6;
 const clamp = (value: number) => Math.max(-1, Math.min(1, value));
 export function CoverCropDialog({ file, onCancel, onConfirm }: { file: File; onCancel: () => void; onConfirm: (file: File) => void }) {
+  const operation = usePendingAction();
   const [url] = useState(() => URL.createObjectURL(file));
   const imageRef = useRef<HTMLImageElement>(null);
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
@@ -34,22 +36,24 @@ export function CoverCropDialog({ file, onCancel, onConfirm }: { file: File; onC
     return () => observer.disconnect();
   }, [viewport]);
   async function save() {
-    if (!imageRef.current || !size.width || !width || busy || error) return;
-    setBusy(true);
-    try {
-      const canvas = document.createElement("canvas");
-      canvas.width = 1600; canvas.height = 860;
-      const context = canvas.getContext("2d");
-      if (!context) throw new Error("浏览器无法生成裁剪图片");
-      const sourceWidth = width / scale, sourceHeight = height / scale;
-      const sourceX = (size.width - sourceWidth) / 2 - offset.x * excessX / scale;
-      const sourceY = (size.height - sourceHeight) / 2 - offset.y * excessY / scale;
-      context.drawImage(imageRef.current, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, canvas.width, canvas.height);
-      const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((value) => value ? resolve(value) : reject(new Error("无法生成裁剪图片")), "image/webp", .92));
-      const extension = blob.type === "image/webp" ? "webp" : "png";
-      onConfirm(new File([blob], `${safeFileName(file.name.replace(/\.[^.]+$/, ""), 150)}-裁剪.${extension}`, { type: blob.type }));
-    } catch (cause) { notify.error(cause instanceof Error ? cause.message : "封面裁剪失败"); }
-    finally { setBusy(false); }
+    return operation.run(async () => {
+      if (!imageRef.current || !size.width || !width || busy || error) return;
+      setBusy(true);
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = 1600; canvas.height = 860;
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("浏览器无法生成裁剪图片");
+        const sourceWidth = width / scale, sourceHeight = height / scale;
+        const sourceX = (size.width - sourceWidth) / 2 - offset.x * excessX / scale;
+        const sourceY = (size.height - sourceHeight) / 2 - offset.y * excessY / scale;
+        context.drawImage(imageRef.current, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, canvas.width, canvas.height);
+        const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((value) => value ? resolve(value) : reject(new Error("无法生成裁剪图片")), "image/webp", .92));
+        const extension = blob.type === "image/webp" ? "webp" : "png";
+        onConfirm(new File([blob], `${safeFileName(file.name.replace(/\.[^.]+$/, ""), 150)}-裁剪.${extension}`, { type: blob.type }));
+      } catch (cause) { notify.error(cause instanceof Error ? cause.message : "封面裁剪失败"); }
+      finally { setBusy(false); }
+    });
   }
   return <Dialog.Root open onOpenChange={(open) => { if (!open && !busy) onCancel(); }}>
     <Dialog.Portal>

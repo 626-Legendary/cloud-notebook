@@ -1,4 +1,5 @@
 "use client";
+import { usePendingAction } from "@/components/ui/use-pending-action";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Popover from "@radix-ui/react-popover";
@@ -21,6 +22,7 @@ type Backlink = { id: string; title: string; type: "page" | "entry"; notebookId:
 type Preview = { id: string; from?: number; to?: number; sourceType?: string; sourceId?: string; x?: number; y?: number };
 type Props = { autoSaveMode: string; activePageId?: string; onNavigatePage: (id: string, entryId?: string) => Promise<void>; onRepaired: (id: string, type: "page" | "entry") => Promise<void> };
 export function KnowledgeDialogs({ autoSaveMode, activePageId, onNavigatePage, onRepaired }: Props) {
+  const operation = usePendingAction();
   const [entry, setEntry] = useState<Entry | null>(null), [editing, setEditing] = useState(false), [aliases, setAliases] = useState("");
   const [links, setLinks] = useState<Backlink[]>([]), [preview, setPreview] = useState<Preview | null>(null), [previewEntry, setPreviewEntry] = useState<Entry | null>(null), [previewLoading, setPreviewLoading] = useState(false), [checking, setChecking] = useState(false), [busy, setBusy] = useState(false);
   const catalog = useSyncExternalStore(subscribeKnowledge, getKnowledgeCatalog, getKnowledgeCatalog);
@@ -84,22 +86,26 @@ export function KnowledgeDialogs({ autoSaveMode, activePageId, onNavigatePage, o
     finally { setBusy(false); }
   }
   async function saveEntry() {
-    setBusy(true);
-    try { await flushCurrent(); refreshKnowledge(); notify.success("词条已保存"); }
-    catch (error) { notify.error(error instanceof Error ? error.message : "保存失败"); }
-    finally { setBusy(false); }
+    return operation.run(async () => {
+      setBusy(true);
+      try { await flushCurrent(); refreshKnowledge(); notify.success("词条已保存"); }
+      catch (error) { notify.error(error instanceof Error ? error.message : "保存失败"); }
+      finally { setBusy(false); }
+    });
   }
   async function deleteEntry() {
-    const value = current.current; if (!value || busy) return;
-    setBusy(true);
-    try {
-      const data = await knowledgeRequest<{ backlinks: Backlink[] }>(`/api/knowledge/${value.id}`);
-      if (!await confirm(`删除此词条？${data.backlinks.length ? `共有 ${data.backlinks.length} 处来源引用它，相关引用将失效并保留原文字。` : "未被引用的词条也是有效知识，请确认删除。"}`, "删除词条")) return;
-      await flushCurrent();
-      await serializePageSave(`entry:${value.id}`, () => knowledgeRequest(`/api/knowledge/${value.id}`, { method: "DELETE" }));
-      sequence.current++; setEntry(null); current.current = null; setEditing(false); editingRef.current = false; refreshKnowledge();
-    } catch(error) { notify.error(error instanceof Error ? error.message : "删除失败"); }
-    finally { setBusy(false); }
+    return operation.run(async () => {
+      const value = current.current; if (!value || busy) return;
+      setBusy(true);
+      try {
+        const data = await knowledgeRequest<{ backlinks: Backlink[] }>(`/api/knowledge/${value.id}`);
+        if (!await confirm(`删除此词条？${data.backlinks.length ? `共有 ${data.backlinks.length} 处来源引用它，相关引用将失效并保留原文字。` : "未被引用的词条也是有效知识，请确认删除。"}`, "删除词条")) return;
+        await flushCurrent();
+        await serializePageSave(`entry:${value.id}`, () => knowledgeRequest(`/api/knowledge/${value.id}`, { method: "DELETE" }));
+        sequence.current++; setEntry(null); current.current = null; setEditing(false); editingRef.current = false; refreshKnowledge();
+      } catch(error) { notify.error(error instanceof Error ? error.message : "删除失败"); }
+      finally { setBusy(false); }
+    });
   }
   const actions = useRef({ show, close, flushCurrent });
   useEffect(() => { actions.current = { show, close, flushCurrent }; });

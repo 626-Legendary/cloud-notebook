@@ -1,4 +1,5 @@
 "use client";
+import { usePendingAction } from "@/components/ui/use-pending-action";
 import { ArrowLeft, Database } from "lucide-react";
 import { useKnowledgeImportConflicts } from "@/components/knowledge-import-conflicts";
 
@@ -25,7 +26,8 @@ import { useTheme } from "next-themes";
 import type { Folder as FolderRecord, Notebook, Page } from "@/db/schema";
 import { formatRelative } from "@/lib/time";
 import { useConfirm } from "@/components/ui/alert-dialog";
-import { useFormDialog, Modal, OperationProgress } from "@/components/ui/dialog";
+import { useFormDialog, Modal } from "@/components/ui/dialog";
+import { OperationProgress } from "@/components/ui/operation-progress";
 import { CloseButton } from "@/components/ui/button";
 import { FilterField } from "@/components/ui/filter-field";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -150,8 +152,9 @@ export function Workspace({ appVersion }: { appVersion: string }) {
   }
   const [showPages, setShowPages] = useState(false);
   const [showSidebar, setShowSidebar] = useState(false);
-  const [creatingPage, setCreatingPage] = useState(false);
-  const creatingPageRef = useRef(false);
+  const operation = usePendingAction();
+  const settingsOperation = usePendingAction();
+  const creatingPage = operation.pending;
   const [draggingPage, setDraggingPage] = useState<string | null>(null);
   const [sortMode, setSortMode] = useState<SortMode>("manual");
   const [folderMenuId, setFolderMenuId] = useState<string | null>(null);
@@ -398,77 +401,92 @@ export function Workspace({ appVersion }: { appVersion: string }) {
   }
 
   async function createFolder() {
-    const input = await ask({ title: "新建文件夹", submitLabel: "创建", fields: [{ name: "name", label: "文件夹名称", placeholder: "例如：学习笔记", maxLength: 80 }] });
-    const name = input?.values.name.trim();
-    if (!name) return;
-    try {
-      const result = await requestJson<{ folder: FolderItem }>("/api/folders", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name })
-      });
-      setFolders((current) => [...current, result.folder]);
-      setExpandedFolders((current) => new Set(current).add(result.folder.id));
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "无法创建文件夹"); }
+    return operation.run(async () => {
+      const input = await ask({ title: "新建文件夹", submitLabel: "创建", fields: [{ name: "name", label: "文件夹名称", placeholder: "例如：学习笔记", maxLength: 80 }] });
+      const name = input?.values.name.trim();
+      if (!name) return;
+      operation.setMessage("正在新建文件夹…");
+      try {
+        const result = await requestJson<{ folder: FolderItem }>("/api/folders", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name })
+        });
+        setFolders((current) => [...current, result.folder]);
+        setExpandedFolders((current) => new Set(current).add(result.folder.id));
+      } catch (cause) { setError(cause instanceof Error ? cause.message : "无法创建文件夹"); }
+    });
   }
 
   async function renameFolder(folder: FolderItem) {
-    const input = await ask({ title: "重命名文件夹", submitLabel: "保存", fields: [{ name: "name", label: "文件夹名称", value: folder.name, maxLength: 80 }] });
-    const name = input?.values.name.trim();
-    if (!name || name === folder.name) return;
-    try {
-      const result = await requestJson<{ folder: FolderItem }>(`/api/folders/${folder.id}`, {
-        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name })
-      });
-      setFolders((current) => current.map((item) => item.id === folder.id ? result.folder : item));
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "无法修改文件夹"); }
+    return operation.run(async () => {
+      const input = await ask({ title: "重命名文件夹", submitLabel: "保存", fields: [{ name: "name", label: "文件夹名称", value: folder.name, maxLength: 80 }] });
+      const name = input?.values.name.trim();
+      if (!name || name === folder.name) return;
+      operation.setMessage("正在重命名文件夹…");
+      try {
+        const result = await requestJson<{ folder: FolderItem }>(`/api/folders/${folder.id}`, {
+          method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name })
+        });
+        setFolders((current) => current.map((item) => item.id === folder.id ? result.folder : item));
+      } catch (cause) { setError(cause instanceof Error ? cause.message : "无法修改文件夹"); }
+    });
   }
 
   async function removeFolder(folder: FolderItem) {
-    if (folder.isDefault || !await confirm(`删除「${folder.name}」？其中的笔记本将移动至默认文件夹。`, "删除文件夹")) return;
-    try {
-      await requestJson(`/api/folders/${folder.id}`, { method: "DELETE" });
-      const defaultFolder = folders.find((item) => item.isDefault);
-      setFolders((current) => current.filter((item) => item.id !== folder.id));
-      if (defaultFolder) setNotebooks((current) => current.map((book) => book.folderId === folder.id ? { ...book, folderId: defaultFolder.id } : book));
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "无法删除文件夹"); }
+    return operation.run(async () => {
+      if (folder.isDefault || !await confirm(`删除「${folder.name}」？其中的笔记本将移动至默认文件夹。`, "删除文件夹")) return;
+      operation.setMessage("正在删除文件夹…");
+      try {
+        await requestJson(`/api/folders/${folder.id}`, { method: "DELETE" });
+        const defaultFolder = folders.find((item) => item.isDefault);
+        setFolders((current) => current.filter((item) => item.id !== folder.id));
+        if (defaultFolder) setNotebooks((current) => current.map((book) => book.folderId === folder.id ? { ...book, folderId: defaultFolder.id } : book));
+      } catch (cause) { setError(cause instanceof Error ? cause.message : "无法删除文件夹"); }
+    });
   }
 
   async function createNotebook(folder: FolderItem) {
-    const input = await ask({
-      title: "新建笔记本",
-      submitLabel: "创建笔记本",
-      fields: [
-        { name: "title", label: "笔记本名称", placeholder: "例如：产品研究", maxLength: 120 },
-        { name: "folderId", label: "目标文件夹", value: folder.id, options: folders.map((item) => ({ value: item.id, label: item.name })) },
-        { name: "coverFile", label: "封面图片", type: "file", cropNotebookCover: true, accept: "image/jpeg,image/png,image/webp,image/gif" }
-      ]
-    });
-    if (!input) return;
-    const title = input.values.title.trim();
-    if (!title) return;
-    const targetFolder = folders.find((item) => item.id === input?.values.folderId);
-    if (!targetFolder) return setError("目标文件夹不存在");
-    try {
-      const result = await requestJson<{ notebook: NotebookItem }>("/api/notebooks", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title, folderId: targetFolder.id })
+    return operation.run(async () => {
+      const input = await ask({
+        title: "新建笔记本",
+        submitLabel: "创建笔记本",
+        fields: [
+          { name: "title", label: "笔记本名称", placeholder: "例如：产品研究", maxLength: 120 },
+          { name: "folderId", label: "目标文件夹", value: folder.id, options: folders.map((item) => ({ value: item.id, label: item.name })) },
+          { name: "coverFile", label: "封面图片", type: "file", cropNotebookCover: true, accept: "image/jpeg,image/png,image/webp,image/gif" }
+        ]
       });
-      setNotebooks((current) => [...current, result.notebook]);
-      setExpandedFolders((current) => new Set(current).add(targetFolder.id));
-      const coverFile = input.files.coverFile;
-      const notebook = coverFile ? await changeCover(result.notebook, coverFile) : result.notebook;
-      await openNotebook(notebook);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "无法创建笔记本"); }
+      if (!input) return;
+      const title = input.values.title.trim();
+      if (!title) return;
+      const targetFolder = folders.find((item) => item.id === input?.values.folderId);
+      if (!targetFolder) return setError("目标文件夹不存在");
+      operation.setMessage("正在新建笔记本…");
+      try {
+        const result = await requestJson<{ notebook: NotebookItem }>("/api/notebooks", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title, folderId: targetFolder.id })
+        });
+        setNotebooks((current) => [...current, result.notebook]);
+        setExpandedFolders((current) => new Set(current).add(targetFolder.id));
+        const coverFile = input.files.coverFile;
+        const notebook = coverFile ? await changeCover(result.notebook, coverFile) : result.notebook;
+        await openNotebook(notebook);
+      } catch (cause) { setError(cause instanceof Error ? cause.message : "无法创建笔记本"); }
+    });
   }
 
   async function renameNotebook(notebook: NotebookItem) {
-    const input = await ask({ title: "重命名笔记本", submitLabel: "保存", fields: [{ name: "title", label: "笔记本名称", value: notebook.title, maxLength: 120 }] });
-    const title = input?.values.title.trim();
-    if (!title || title === notebook.title) return;
-    try {
-      const result = await requestJson<{ notebook: NotebookItem }>(`/api/notebooks/${notebook.id}`, {
-        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title })
-      });
-      updateNotebook(result.notebook);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "无法修改笔记本"); }
+    return operation.run(async () => {
+      const input = await ask({ title: "重命名笔记本", submitLabel: "保存", fields: [{ name: "title", label: "笔记本名称", value: notebook.title, maxLength: 120 }] });
+      const title = input?.values.title.trim();
+      if (!title || title === notebook.title) return;
+      operation.setMessage("正在重命名笔记本…");
+      try {
+        const result = await requestJson<{ notebook: NotebookItem }>(`/api/notebooks/${notebook.id}`, {
+          method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title })
+        });
+        updateNotebook(result.notebook);
+      } catch (cause) { setError(cause instanceof Error ? cause.message : "无法修改笔记本"); }
+    });
   }
 
   function editNotebook(notebook: NotebookItem) {
@@ -508,35 +526,41 @@ export function Workspace({ appVersion }: { appVersion: string }) {
   }
 
   async function moveNotebook(notebook: NotebookItem) {
-    const candidates = folders.filter((folder) => folder.id !== notebook.folderId);
-    if (!candidates.length) return setError("请先创建另一个文件夹");
-    const input = await ask({
-      title: "移动笔记本",
-      submitLabel: "移动",
-      fields: [{ name: "folderId", label: "目标文件夹", value: candidates[0].id, options: candidates.map((folder) => ({ value: folder.id, label: folder.name })) }]
-    });
-    const target = candidates.find((folder) => folder.id === input?.values.folderId);
-    if (!target) return;
-    try {
-      const result = await requestJson<{ notebook: NotebookItem }>(`/api/notebooks/${notebook.id}`, {
-        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ folderId: target.id })
+    return operation.run(async () => {
+      const candidates = folders.filter((folder) => folder.id !== notebook.folderId);
+      if (!candidates.length) return setError("请先创建另一个文件夹");
+      const input = await ask({
+        title: "移动笔记本",
+        submitLabel: "移动",
+        fields: [{ name: "folderId", label: "目标文件夹", value: candidates[0].id, options: candidates.map((folder) => ({ value: folder.id, label: folder.name })) }]
       });
-      setNotebooks((current) => current.map((item) => item.id === notebook.id ? result.notebook : item));
-      if (selectedNotebook?.id === notebook.id) setSelectedNotebook(result.notebook);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "无法移动笔记本"); }
+      const target = candidates.find((folder) => folder.id === input?.values.folderId);
+      if (!target) return;
+      operation.setMessage("正在移动笔记本…");
+      try {
+        const result = await requestJson<{ notebook: NotebookItem }>(`/api/notebooks/${notebook.id}`, {
+          method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ folderId: target.id })
+        });
+        setNotebooks((current) => current.map((item) => item.id === notebook.id ? result.notebook : item));
+        if (selectedNotebook?.id === notebook.id) setSelectedNotebook(result.notebook);
+      } catch (cause) { setError(cause instanceof Error ? cause.message : "无法移动笔记本"); }
+    });
   }
 
   async function removeNotebook(notebook: NotebookItem) {
-    if (!await confirm(`将笔记本「${notebook.title}」及其页面移入垃圾箱？7 天内可以恢复。`, "移入垃圾箱")) return;
-    try {
-      if (selectedNotebook?.id === notebook.id && selectedPage) await flushPageEdits(selectedPage.id);
-      await requestJson(`/api/notebooks/${notebook.id}`, { method: "DELETE" });
-      setNotebooks((current) => current.filter((item) => item.id !== notebook.id));
-      setPins((current) => current.filter((item) => item.id !== notebook.id && item.notebookId !== notebook.id));
-      if (selectedNotebook?.id === notebook.id) {
-        setSelectedNotebook(null); setSelectedPage(null); setPages([]);
-      }
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "无法删除笔记本"); }
+    return operation.run(async () => {
+      if (!await confirm(`将笔记本「${notebook.title}」及其页面移入垃圾箱？7 天内可以恢复。`, "移入垃圾箱")) return;
+      operation.setMessage("正在删除笔记本…");
+      try {
+        if (selectedNotebook?.id === notebook.id && selectedPage) await flushPageEdits(selectedPage.id);
+        await requestJson(`/api/notebooks/${notebook.id}`, { method: "DELETE" });
+        setNotebooks((current) => current.filter((item) => item.id !== notebook.id));
+        setPins((current) => current.filter((item) => item.id !== notebook.id && item.notebookId !== notebook.id));
+        if (selectedNotebook?.id === notebook.id) {
+          setSelectedNotebook(null); setSelectedPage(null); setPages([]);
+        }
+      } catch (cause) { setError(cause instanceof Error ? cause.message : "无法删除笔记本"); }
+    });
   }
 
   async function changeCover(notebook: NotebookItem, file: File) {
@@ -582,70 +606,75 @@ export function Workspace({ appVersion }: { appVersion: string }) {
   }
 
   async function createPage() {
-    if (creatingPageRef.current) return;
-    if (!notebooks.length) return setError("请先创建一个笔记本");
-    creatingPageRef.current = true;
-    try {
-      const input = await ask({
-        title: "新建页面",
-        submitLabel: "创建页面",
-        fields: [
-          { name: "title", label: "页面标题", value: "无标题", maxLength: 200 },
-          { name: "notebookId", label: "目标笔记本", value: selectedNotebook?.id ?? notebooks[0].id, options: notebooks.map((book) => ({ value: book.id, label: book.title })) }
-        ]
-      });
-      if (!input) return;
-      const targetNotebook = notebooks.find((book) => book.id === input.values.notebookId);
-      if (!targetNotebook) return setError("目标笔记本不存在");
-      setCreatingPage(true);
-      if (selectedPage) await flushPageEdits(selectedPage.id);
-      const result = await requestJson<{ page: Page }>("/api/notebooks/" + targetNotebook.id + "/pages", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: input.values.title.trim() || "无标题" })
-      });
-      if (selectedNotebook?.id === targetNotebook.id) setPages((current) => [result.page, ...current]);
-      else {
-        setSelectedNotebook(targetNotebook);
-        const pageList = await requestJson<{ pages: PageItem[] }>(`/api/notebooks/${targetNotebook.id}/pages`);
-        setPages(pageList.pages);
-      }
-      setSelectedPage(result.page);
-      setShowPages(false);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "无法创建页面"); }
-    finally { creatingPageRef.current = false; setCreatingPage(false); }
+    return operation.run(async () => {
+      if (!notebooks.length) return setError("请先创建一个笔记本");
+      try {
+        const input = await ask({
+          title: "新建页面",
+          submitLabel: "创建页面",
+          fields: [
+            { name: "title", label: "页面标题", value: "无标题", maxLength: 200 },
+            { name: "notebookId", label: "目标笔记本", value: selectedNotebook?.id ?? notebooks[0].id, options: notebooks.map((book) => ({ value: book.id, label: book.title })) }
+          ]
+        });
+        if (!input) return;
+        const targetNotebook = notebooks.find((book) => book.id === input.values.notebookId);
+        if (!targetNotebook) return setError("目标笔记本不存在");
+        operation.setMessage("正在创建页面，请稍候…");
+        if (selectedPage) await flushPageEdits(selectedPage.id);
+        const result = await requestJson<{ page: Page }>("/api/notebooks/" + targetNotebook.id + "/pages", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: input.values.title.trim() || "无标题" })
+        });
+        if (selectedNotebook?.id === targetNotebook.id) setPages((current) => [result.page, ...current]);
+        else {
+          setSelectedNotebook(targetNotebook);
+          const pageList = await requestJson<{ pages: PageItem[] }>(`/api/notebooks/${targetNotebook.id}/pages`);
+          setPages(pageList.pages);
+        }
+        setSelectedPage(result.page);
+        setShowPages(false);
+      } catch (cause) { setError(cause instanceof Error ? cause.message : "无法创建页面"); }
+    });
   }
 
   async function renamePage(page: PageItem) {
-    const input = await ask({ title: "重命名页面", submitLabel: "保存", fields: [{ name: "title", label: "页面标题", value: page.title, maxLength: 200 }] });
-    const title = input?.values.title.trim();
-    if (!title || title === page.title) return;
-    try {
-      await flushPageEdits(page.id);
-      const full = (await requestJson<{ page: Page }>(`/api/pages/${page.id}`)).page;
-      const result = await requestJson<{ page: Page }>(`/api/pages/${page.id}`, {
-        method: "PATCH", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, content: full.content, version: full.version })
-      });
-      setPages((current) => current.map((item) => item.id === page.id ? { ...item, title: result.page.title, version: result.page.version, updatedAt: result.page.updatedAt } : item));
-      if (selectedPage?.id === page.id) {
-        setSelectedPage(result.page);
-        setEditorReset((value) => value + 1);
-      }
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "无法修改页面"); }
+    return operation.run(async () => {
+      const input = await ask({ title: "重命名页面", submitLabel: "保存", fields: [{ name: "title", label: "页面标题", value: page.title, maxLength: 200 }] });
+      const title = input?.values.title.trim();
+      if (!title || title === page.title) return;
+      operation.setMessage("正在重命名页面…");
+      try {
+        await flushPageEdits(page.id);
+        const full = (await requestJson<{ page: Page }>(`/api/pages/${page.id}`)).page;
+        const result = await requestJson<{ page: Page }>(`/api/pages/${page.id}`, {
+          method: "PATCH", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ title, content: full.content, version: full.version })
+        });
+        setPages((current) => current.map((item) => item.id === page.id ? { ...item, title: result.page.title, version: result.page.version, updatedAt: result.page.updatedAt } : item));
+        if (selectedPage?.id === page.id) {
+          setSelectedPage(result.page);
+          setEditorReset((value) => value + 1);
+        }
+      } catch (cause) { setError(cause instanceof Error ? cause.message : "无法修改页面"); }
+    });
   }
 
   async function removePage(page: PageItem) {
-    if (!await confirm(`将页面「${page.title}」移入垃圾箱？7 天内可以恢复。`, "移入垃圾箱")) return;
-    try {
-      await flushPageEdits(page.id);
-      await requestJson(`/api/pages/${page.id}`, { method: "DELETE" });
-      const remaining = pages.filter((item) => item.id !== page.id);
-      setPins((current) => current.filter((item) => item.id !== page.id));
-      setPages(remaining);
-      if (selectedPage?.id === page.id) {
-        setSelectedPage(null);
-        if (remaining[0]) await openPage(remaining[0].id);
-      }
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "无法删除页面"); }
+    return operation.run(async () => {
+      if (!await confirm(`将页面「${page.title}」移入垃圾箱？7 天内可以恢复。`, "移入垃圾箱")) return;
+      operation.setMessage("正在删除页面…");
+      try {
+        await flushPageEdits(page.id);
+        await requestJson(`/api/pages/${page.id}`, { method: "DELETE" });
+        const remaining = pages.filter((item) => item.id !== page.id);
+        setPins((current) => current.filter((item) => item.id !== page.id));
+        setPages(remaining);
+        if (selectedPage?.id === page.id) {
+          setSelectedPage(null);
+          if (remaining[0]) await openPage(remaining[0].id);
+        }
+      } catch (cause) { setError(cause instanceof Error ? cause.message : "无法删除页面"); }
+    });
   }
 
   async function togglePin(type: "notebook" | "page", id: string, pinned: boolean) {
@@ -727,34 +756,43 @@ export function Workspace({ appVersion }: { appVersion: string }) {
   }
 
   async function restoreTrashItem(item: TrashItem) {
-    try {
-      await requestJson("/api/trash", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: item.type, id: item.id })
-      });
-      setTrashItems((current) => current.filter((candidate) => candidate.id !== item.id || candidate.type !== item.type));
-      await loadWorkspace();
-      if (item.type === "page" && selectedNotebook?.id === item.notebookId) {
-        const pageList = await requestJson<{ pages: PageItem[] }>(`/api/notebooks/${item.notebookId}/pages`);
-        setPages(pageList.pages);
-      }
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "无法恢复项目"); }
+    return operation.run(async () => {
+      operation.setMessage("正在恢复内容…");
+      try {
+        await requestJson("/api/trash", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ type: item.type, id: item.id })
+        });
+        setTrashItems((current) => current.filter((candidate) => candidate.id !== item.id || candidate.type !== item.type));
+        await loadWorkspace();
+        if (item.type === "page" && selectedNotebook?.id === item.notebookId) {
+          const pageList = await requestJson<{ pages: PageItem[] }>(`/api/notebooks/${item.notebookId}/pages`);
+          setPages(pageList.pages);
+        }
+      } catch (cause) { setError(cause instanceof Error ? cause.message : "无法恢复项目"); }
+    });
   }
 
   async function permanentlyDeleteTrashItem(item: TrashItem) {
-    if (!await confirm(`确定要永久删除「${item.title}」吗？此操作无法通过垃圾箱恢复。`, "永久删除")) return;
-    try {
-      await requestJson(`/api/trash/${item.type}/${item.id}`, { method: "DELETE" });
-      setTrashItems((current) => current.filter((candidate) => candidate.id !== item.id || candidate.type !== item.type));
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "无法永久删除项目"); }
+    return operation.run(async () => {
+      if (!await confirm(`确定要永久删除「${item.title}」吗？此操作无法通过垃圾箱恢复。`, "永久删除")) return;
+      operation.setMessage("正在永久删除…");
+      try {
+        await requestJson(`/api/trash/${item.type}/${item.id}`, { method: "DELETE" });
+        setTrashItems((current) => current.filter((candidate) => candidate.id !== item.id || candidate.type !== item.type));
+      } catch (cause) { setError(cause instanceof Error ? cause.message : "无法永久删除项目"); }
+    });
   }
 
   async function emptyTrash() {
-    if (!trashItems.length || !await confirm("确定清空垃圾箱吗？其中所有项目将被永久删除，无法恢复。", "清空垃圾箱")) return;
-    try {
-      await requestJson("/api/trash", { method: "DELETE" });
-      setTrashItems([]);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "无法清空垃圾箱"); }
+    return operation.run(async () => {
+      if (!trashItems.length || !await confirm("确定清空垃圾箱吗？其中所有项目将被永久删除，无法恢复。", "清空垃圾箱")) return;
+      operation.setMessage("正在清空垃圾箱…");
+      try {
+        await requestJson("/api/trash", { method: "DELETE" });
+        setTrashItems([]);
+      } catch (cause) { setError(cause instanceof Error ? cause.message : "无法清空垃圾箱"); }
+    });
   }
 
   async function openHistory() {
@@ -775,45 +813,56 @@ export function Workspace({ appVersion }: { appVersion: string }) {
   }
 
   async function restoreSnapshot(snapshot: SnapshotItem) {
-    if (!selectedPage || !await confirm("恢复后当前正文会保留为一个新历史版本，确定继续？", "恢复版本")) return;
-    try {
-      await flushPageEdits(selectedPage.id);
-      const result = await requestJson<{ page: Page }>(`/api/pages/${selectedPage.id}/restore`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ snapshotId: snapshot.id })
-      });
-      setSelectedPage(result.page);
-      setPages((current) => current.map((item) => item.id === result.page.id ? { ...item, title: result.page.title, version: result.page.version, updatedAt: result.page.updatedAt } : item));
-      setEditorReset((value) => value + 1);
-      setModal(null);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "无法恢复历史版本"); }
+    return operation.run(async () => {
+      if (!selectedPage || !await confirm("恢复后当前正文会保留为一个新历史版本，确定继续？", "恢复版本")) return;
+      operation.setMessage("正在恢复历史版本…");
+      try {
+        await flushPageEdits(selectedPage.id);
+        const result = await requestJson<{ page: Page }>(`/api/pages/${selectedPage.id}/restore`, {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ snapshotId: snapshot.id })
+        });
+        setSelectedPage(result.page);
+        setPages((current) => current.map((item) => item.id === result.page.id ? { ...item, title: result.page.title, version: result.page.version, updatedAt: result.page.updatedAt } : item));
+        setEditorReset((value) => value + 1);
+        setModal(null);
+      } catch (cause) { setError(cause instanceof Error ? cause.message : "无法恢复历史版本"); }
+    });
   }
 
   async function deleteSnapshot(snapshot: SnapshotItem) {
-    if (!selectedPage || !await confirm("删除这条历史版本？", "删除版本")) return;
-    try {
-      await requestJson(`/api/pages/${selectedPage.id}/snapshots/${snapshot.id}`, { method: "DELETE" });
-      setSnapshots((current) => current.filter((item) => item.id !== snapshot.id));
-      if (preview && snapshot.title === preview.title) setPreview(null);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "无法删除历史版本"); }
+    return operation.run(async () => {
+      if (!selectedPage || !await confirm("删除这条历史版本？", "删除版本")) return;
+      operation.setMessage("正在删除历史版本…");
+      try {
+        await requestJson(`/api/pages/${selectedPage.id}/snapshots/${snapshot.id}`, { method: "DELETE" });
+        setSnapshots((current) => current.filter((item) => item.id !== snapshot.id));
+        if (preview && snapshot.title === preview.title) setPreview(null);
+      } catch (cause) { setError(cause instanceof Error ? cause.message : "无法删除历史版本"); }
+    });
   }
 
   async function clearHistory() {
-    if (!selectedPage || !await confirm("清空此页面的全部历史记录？当前正文不会改变。", "清空历史")) return;
-    try {
-      await requestJson(`/api/pages/${selectedPage.id}/snapshots`, { method: "DELETE" });
-      setSnapshots([]);
-      setPreview(null);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "无法清空历史记录"); }
+    return operation.run(async () => {
+      if (!selectedPage || !await confirm("清空此页面的全部历史记录？当前正文不会改变。", "清空历史")) return;
+      operation.setMessage("正在清空历史记录…");
+      try {
+        await requestJson(`/api/pages/${selectedPage.id}/snapshots`, { method: "DELETE" });
+        setSnapshots([]);
+        setPreview(null);
+      } catch (cause) { setError(cause instanceof Error ? cause.message : "无法清空历史记录"); }
+    });
   }
 
   async function saveSettings(update: Partial<Settings>) {
-    try {
-      const result = await requestJson<{ settings: Settings }>("/api/settings", {
-        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(update)
-      });
-      setSettings(result.settings);
-      if (update.theme) setTheme(update.theme);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "无法保存设置"); }
+    return settingsOperation.run(async () => {
+      try {
+        const result = await requestJson<{ settings: Settings }>("/api/settings", {
+          method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(update)
+        });
+        setSettings(result.settings);
+        if (update.theme) setTheme(update.theme);
+      } catch (cause) { setError(cause instanceof Error ? cause.message : "无法保存设置"); }
+    });
   }
 
 
@@ -868,7 +917,7 @@ export function Workspace({ appVersion }: { appVersion: string }) {
   return (
     <main style={{ "--pages-panel-width": `${pagesPanelWidth}px` } as CSSProperties} className={`workspace ${isHome ? "notebook-home-layout" : ""} ${settings.sidebarCollapsed ? "sidebar-collapsed" : ""} ${showPages ? "show-pages" : ""} ${showSidebar ? "show-sidebar" : ""}`}>
       <LogoutProgress pending={loggingOut} />
-      <OperationProgress pending={creatingPage} title="新建页面" message="正在创建页面，请稍候…" fallbackFocusRef={editorRegionRef} />
+      <OperationProgress pending={Boolean(operation.message)} title={operation.message.startsWith("正在创建页面") ? "新建页面" : "操作处理中"} message={operation.message} fallbackFocusRef={editorRegionRef} />
       {conflictDialog}
       <KnowledgeDialogs autoSaveMode={settings.autoSaveMode} activePageId={selectedPage?.id} onNavigatePage={navigateKnowledgeSource} onRepaired={async (id, type) => { if (type === "page" && selectedPage?.id === id) { const { page } = await requestJson<{ page: Page }>(`/api/pages/${id}`); setSelectedPage(page); setEditorReset((value) => value + 1); } }} />
       <aside className="sidebar">
@@ -973,7 +1022,7 @@ export function Workspace({ appVersion }: { appVersion: string }) {
                 <DropdownMenu.SubTrigger className="menu-item"><Sun size={16} />外观<MenuChevron className="menu-chevron" size={14} /></DropdownMenu.SubTrigger>
                 <DropdownMenu.Portal><DropdownMenu.SubContent className="menu-content" sideOffset={6}>
                   <DropdownMenu.RadioGroup value={settings.theme} onValueChange={(theme) => void saveSettings({ theme: theme as Settings["theme"] })}>
-                    {([ ["light", "浅色", Sun], ["dark", "深色", Moon], ["system", "跟随系统", Monitor] ] as const).map(([value, label, Icon]) => <DropdownMenu.RadioItem className="menu-item settings-radio-item" key={value} value={value}><Icon size={16} />{label}<DropdownMenu.ItemIndicator className="menu-check"><Check size={14} /></DropdownMenu.ItemIndicator></DropdownMenu.RadioItem>)}
+                    {([ ["light", "浅色", Sun], ["dark", "深色", Moon], ["system", "跟随系统", Monitor] ] as const).map(([value, label, Icon]) => <DropdownMenu.RadioItem className="menu-item settings-radio-item" key={value} value={value} disabled={settingsOperation.pending}><Icon size={16} />{label}<DropdownMenu.ItemIndicator className="menu-check"><Check size={14} /></DropdownMenu.ItemIndicator></DropdownMenu.RadioItem>)}
                   </DropdownMenu.RadioGroup>
                 </DropdownMenu.SubContent></DropdownMenu.Portal>
               </DropdownMenu.Sub>
@@ -992,7 +1041,7 @@ export function Workspace({ appVersion }: { appVersion: string }) {
                 <DropdownMenu.SubTrigger className="menu-item"><Save size={16} />自动保存<MenuChevron className="menu-chevron" size={14} /></DropdownMenu.SubTrigger>
                 <DropdownMenu.Portal><DropdownMenu.SubContent className="menu-content" sideOffset={6}>
                   <DropdownMenu.RadioGroup value={settings.autoSaveMode} onValueChange={(autoSaveMode) => void saveSettings({ autoSaveMode })}>
-                    {autoSaveOptions.map(({ value, label }) => <DropdownMenu.RadioItem className="menu-item settings-radio-item" key={value} value={value}>{label}<DropdownMenu.ItemIndicator className="menu-check"><Check size={14} /></DropdownMenu.ItemIndicator></DropdownMenu.RadioItem>)}
+                    {autoSaveOptions.map(({ value, label }) => <DropdownMenu.RadioItem className="menu-item settings-radio-item" key={value} value={value} disabled={settingsOperation.pending}>{label}<DropdownMenu.ItemIndicator className="menu-check"><Check size={14} /></DropdownMenu.ItemIndicator></DropdownMenu.RadioItem>)}
                   </DropdownMenu.RadioGroup>
                 </DropdownMenu.SubContent></DropdownMenu.Portal>
               </DropdownMenu.Sub>
@@ -1298,6 +1347,7 @@ function SortablePageRow({ page, active, disabled, onOpen, onRename, onDelete, o
 }
 
 function DevicesModal({ onClose, onLogout, returnFocusRef }: { onClose: () => void; onLogout: () => void; returnFocusRef: RefObject<HTMLButtonElement | null> }) {
+  const sessionOperation = usePendingAction();
   const [sessions, setSessions] = useState<{ id: string; deviceLabel: string; createdAt: string; lastActiveAt: string; current: boolean }[]>([]);
   const [sessionBusy, setSessionBusy] = useState(false);
   const [sessionError, setSessionError] = useState("");
@@ -1318,28 +1368,32 @@ function DevicesModal({ onClose, onLogout, returnFocusRef }: { onClose: () => vo
   }, [loadSessions]);
 
   async function revokeSession(sessionId: string, current: boolean) {
-    setSessionBusy(true);
-    try {
-      await requestJson(`/api/auth/sessions/${sessionId}`, { method: "DELETE" });
-      if (current) onLogout();
-      else await loadSessions();
-    } catch (cause) {
-      setSessionError(cause instanceof Error ? cause.message : "无法退出该会话");
-    } finally {
-      setSessionBusy(false);
-    }
+    return sessionOperation.run(async () => {
+      setSessionBusy(true);
+      try {
+        await requestJson(`/api/auth/sessions/${sessionId}`, { method: "DELETE" });
+        if (current) onLogout();
+        else await loadSessions();
+      } catch (cause) {
+        setSessionError(cause instanceof Error ? cause.message : "无法退出该会话");
+      } finally {
+        setSessionBusy(false);
+      }
+    });
   }
 
   async function revokeOtherSessions() {
-    setSessionBusy(true);
-    try {
-      await requestJson("/api/auth/sessions", { method: "DELETE" });
-      await loadSessions();
-    } catch (cause) {
-      setSessionError(cause instanceof Error ? cause.message : "无法退出其他会话");
-    } finally {
-      setSessionBusy(false);
-    }
+    return sessionOperation.run(async () => {
+      setSessionBusy(true);
+      try {
+        await requestJson("/api/auth/sessions", { method: "DELETE" });
+        await loadSessions();
+      } catch (cause) {
+        setSessionError(cause instanceof Error ? cause.message : "无法退出其他会话");
+      } finally {
+        setSessionBusy(false);
+      }
+    });
   }
 
   return <Modal title="登录设备" titleId="devices-title" closeLabel="关闭登录设备" onClose={onClose} busy={sessionBusy} returnFocusRef={returnFocusRef} footer={<button className="button-primary" disabled={sessionBusy} onClick={onClose}>完成</button>}>

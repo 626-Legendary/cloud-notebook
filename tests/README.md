@@ -108,6 +108,7 @@ docker compose -f docker-compose.e2e.yml down
 | 共享界面与弹窗行为 | `unit/ui-design-contracts.test.ts`（变量、关闭控件、Radix 及内联颜色边界）、`e2e/ui-consistency.spec.ts`（同级导航／筛选、Tab／Esc／焦点返回、恢复后编辑器替换、嵌套确认及主题／禁用状态）、`e2e/notebook-home-crop.spec.ts`（裁剪标题与底部按钮可见性） |
 | 正文默认／选区字号 | `unit/editor-font-size.test.ts`、`e2e/editor-workspace.spec.ts`（继承字号、显式字号、混合选区与读取不改写） |
 | 文本对齐与工具栏选中态 | `e2e/editor-workspace.spec.ts`（页面／词条四种对齐、混合选区、标题／代码块、撤销重做、保存回读与响应式主题）、`e2e/editor-idle.spec.ts` |
+| 异步等待与重复提交 | `e2e/pending-actions.spec.ts`（同步重复提交、等待文案、失败重试、新建文件夹及成功后锁保留）、`e2e/workspace-panels.spec.ts`、`e2e/keyboard-logout-layout.spec.ts` |
 | 快捷键、退出 | `unit/keyboard-shortcuts.test.ts`、`e2e/keyboard-logout-layout.spec.ts` |
 | 知识库、引用、IME | `integration/knowledge.test.ts`、`unit/knowledge-mention-plugin.test.ts`、`e2e/knowledge-workspace.spec.ts`、`e2e/knowledge-input-admin.spec.ts` |
 | 知识库与引用弹窗布局 | `e2e/knowledge-layout.spec.ts` |

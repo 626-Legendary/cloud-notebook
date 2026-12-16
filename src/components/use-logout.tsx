@@ -1,26 +1,21 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { OperationProgress } from "@/components/ui/dialog";
+import { usePendingAction } from "@/components/ui/use-pending-action";
+import { OperationProgress } from "@/components/ui/operation-progress";
 import { notify } from "@/lib/notifications";
 import { requestLogout } from "@/lib/logout-client";
 
 export function useLogout(beforeLogout?: () => Promise<void>) {
-  const [pending, setPending] = useState(false);
-  const running = useRef(false);
+  const { pending, run } = usePendingAction();
   async function logout() {
-    if (running.current) return;
-    running.current = true;
-    setPending(true);
     try {
-      await beforeLogout?.();
-      await requestLogout();
-      // Discard the authenticated App Router cache after cookie/session removal.
-      window.location.replace("/login");
+      await run(async () => {
+        await beforeLogout?.();
+        await requestLogout();
+        window.location.replace("/login");
+      }, { retainOnSuccess: true });
     } catch (error) {
       notify.error(error instanceof Error ? error.message : "退出登录失败，请重试");
-      running.current = false;
-      setPending(false);
     }
   }
   return { logout, pending };

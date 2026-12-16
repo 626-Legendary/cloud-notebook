@@ -27,14 +27,14 @@ async function upload(api: APIRequestContext, baseURL: string, name: string) {
   return (await response.json()).asset as { id: string; url: string };
 }
 function removeDisposableFiles(ids: string[]) {
-  const container = "cloud-notebook-v31-e2e";
+  const container = "cloud-notebook-test-e2e";
   const [config] = JSON.parse(execFileSync("docker", ["inspect", container], { encoding: "utf8" }));
   expect(config.Config.Labels["com.docker.compose.project"]).toBe("cloud-notebook-e2e");
   expect(config.HostConfig.Tmpfs["/app/data"]).toBeTruthy();
   // Argument array, no shell; hardcoded disposable DB and managed upload root.
   execFileSync("docker", ["exec", container, "node", "-e", `
     const fs=require('fs'),path=require('path'),Database=require('better-sqlite3');
-    const db=new Database('/app/data/v31-e2e.db');
+    const db=new Database('/app/data/test-e2e.db');
     for(const id of process.argv.slice(1)) {
       if(!/^[0-9a-f-]{36}$/i.test(id))throw Error('invalid asset');
       const asset=db.prepare('SELECT storage_path FROM assets WHERE id=?').get(id);

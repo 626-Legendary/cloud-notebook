@@ -21,7 +21,7 @@
 
 普通用户与管理员共用 `useLogout`；全局认证约束见 [AGENTS](../AGENTS.md)。退出顺序如下：
 
-1. 立即显示等待界面并限制重复操作；复用 `ui/dialog.tsx` 的 `OperationProgress` 和 Radix 模态焦点管理，防止等待期间继续编辑。共享等待层的 UI 约束见 [设计系统](UI_DESIGN_SYSTEM.md#共享组件与样式入口)。
+1. 立即显示等待界面并限制重复操作；复用 `ui/operation-progress.tsx` 的 `OperationProgress` 和 Radix 模态焦点管理，防止等待期间继续编辑。共享等待层的 UI 约束见 [设计系统](UI_DESIGN_SYSTEM.md#共享组件与样式入口)。
 2. 普通用户先通过现有 flush 队列确认正文已保存；有错误或版本冲突时保留草稿并取消退出。
 3. 等待服务器撤销当前会话、清除 Cookie；不通过客户端删除 HttpOnly Cookie 冒充成功。
 4. 成功后使用完整页面跳转进入 `/login`，丢弃已登录状态的客户端路由缓存。

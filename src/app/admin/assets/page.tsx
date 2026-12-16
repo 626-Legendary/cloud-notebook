@@ -1,4 +1,5 @@
 "use client";
+import { usePendingAction } from "@/components/ui/use-pending-action";
 
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -31,6 +32,7 @@ type AdminUser = { id: string; username: string };
 const PAGE_SIZE = 50;
 
 export default function AdminAssetsPage() {
+  const operation = usePendingAction();
   const confirm = useConfirm();
   const [result, setResult] = useState<ScanResult | null>(null);
   const [users, setUsers] = useState<AdminUser[]>([]);
@@ -103,75 +105,79 @@ export default function AdminAssetsPage() {
   }
 
   async function cleanup(ids: string[], recoverOnly = false) {
-    if (!ids.length && !recoverOnly) return;
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      const response = await fetch("/api/admin/assets/cleanup", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ assetIds: ids })
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error ?? "清理图片失败");
-      setNotice(`已清理 ${data.deleted} 条记录（缺失文件记录 ${data.missingRecords ?? 0} 条），实际释放 ${formatSize(data.reclaimedBytes)}。${data.failures.length ? ` ${data.failures.length} 项未能清理，可重新扫描后重试。` : ""}`);
-      await scan(0, filterUser, sortBy, direction);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "清理图片失败");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function cleanupAll() {
-    const total = result?.totalCandidates ?? 0;
-    const bytes = result?.totalCandidateBytes ?? 0;
-    if (!total || !await confirm(`将重新检查并清理最多 ${total} 条安全候选记录（含无引用的缺失文件记录），预计释放 ${formatSize(bytes)}。仍被引用或处于宽限期的完整图片会保留，缺失文件记录清理不释放磁盘空间。继续吗？`, "清理全部冗余图片")) return;
-    setBusy(true);
-    setError("");
-    setNotice("");
-    let deleted = 0;
-    let reclaimed = 0;
-    let failed = 0;
-    let reachedBatchLimit = false;
-    try {
-      for (let pass = 0; pass < 100; pass += 1) {
-        const pageResponse = await fetch("/api/admin/assets/scan", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ offset: 0, limit: 100, sortBy, direction, userId: filterUser || undefined, onlyOrphans: true })
-        });
-        const page = await pageResponse.json();
-        if (!pageResponse.ok) throw new Error(page.error ?? "无法重新检查图片");
-        const ids = (page.candidates as AssetItem[]).map((item) => item.id);
-        if (!ids.length) break;
+    return operation.run(async () => {
+      if (!ids.length && !recoverOnly) return;
+      setBusy(true);
+      setError("");
+      setNotice("");
+      try {
         const response = await fetch("/api/admin/assets/cleanup", {
-          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ assetIds: ids })
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ assetIds: ids })
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error ?? "清理图片失败");
-        deleted += data.deleted;
-        reclaimed += data.reclaimedBytes;
-        failed += data.failures.length;
-        if (!data.deleted) break;
-        if (pass === 99) reachedBatchLimit = true;
+        setNotice(`已清理 ${data.deleted} 条记录（缺失文件记录 ${data.missingRecords ?? 0} 条），实际释放 ${formatSize(data.reclaimedBytes)}。${data.failures.length ? ` ${data.failures.length} 项未能清理，可重新扫描后重试。` : ""}`);
+        await scan(0, filterUser, sortBy, direction);
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : "清理图片失败");
+      } finally {
+        setBusy(false);
       }
-      let remaining = 0;
-      if (reachedBatchLimit) {
-        const remainingResponse = await fetch("/api/admin/assets/scan", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ offset: 0, limit: 1, sortBy, direction, userId: filterUser || undefined, onlyOrphans: true })
-        });
-        const page = await remainingResponse.json();
-        if (!remainingResponse.ok) throw new Error(page.error ?? "无法确认剩余图片数量");
-        remaining = page.totalCandidates as number;
+    });
+  }
+
+  async function cleanupAll() {
+    return operation.run(async () => {
+      const total = result?.totalCandidates ?? 0;
+      const bytes = result?.totalCandidateBytes ?? 0;
+      if (!total || !await confirm(`将重新检查并清理最多 ${total} 条安全候选记录（含无引用的缺失文件记录），预计释放 ${formatSize(bytes)}。仍被引用或处于宽限期的完整图片会保留，缺失文件记录清理不释放磁盘空间。继续吗？`, "清理全部冗余图片")) return;
+      setBusy(true);
+      setError("");
+      setNotice("");
+      let deleted = 0;
+      let reclaimed = 0;
+      let failed = 0;
+      let reachedBatchLimit = false;
+      try {
+        for (let pass = 0; pass < 100; pass += 1) {
+          const pageResponse = await fetch("/api/admin/assets/scan", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ offset: 0, limit: 100, sortBy, direction, userId: filterUser || undefined, onlyOrphans: true })
+          });
+          const page = await pageResponse.json();
+          if (!pageResponse.ok) throw new Error(page.error ?? "无法重新检查图片");
+          const ids = (page.candidates as AssetItem[]).map((item) => item.id);
+          if (!ids.length) break;
+          const response = await fetch("/api/admin/assets/cleanup", {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ assetIds: ids })
+          });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error ?? "清理图片失败");
+          deleted += data.deleted;
+          reclaimed += data.reclaimedBytes;
+          failed += data.failures.length;
+          if (!data.deleted) break;
+          if (pass === 99) reachedBatchLimit = true;
+        }
+        let remaining = 0;
+        if (reachedBatchLimit) {
+          const remainingResponse = await fetch("/api/admin/assets/scan", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ offset: 0, limit: 1, sortBy, direction, userId: filterUser || undefined, onlyOrphans: true })
+          });
+          const page = await remainingResponse.json();
+          if (!remainingResponse.ok) throw new Error(page.error ?? "无法确认剩余图片数量");
+          remaining = page.totalCandidates as number;
+        }
+        setNotice(`已清理 ${deleted} 条记录，实际释放 ${formatSize(reclaimed)}。${failed ? ` ${failed} 项未能清理，请检查候选列表。` : ""}${remaining ? ` 尚有 ${remaining} 张安全候选未处理，可再次点击继续。` : ""}`);
+        await scan(0, filterUser, sortBy, direction);
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : "清理图片失败");
+      } finally {
+        setBusy(false);
       }
-      setNotice(`已清理 ${deleted} 条记录，实际释放 ${formatSize(reclaimed)}。${failed ? ` ${failed} 项未能清理，请检查候选列表。` : ""}${remaining ? ` 尚有 ${remaining} 张安全候选未处理，可再次点击继续。` : ""}`);
-      await scan(0, filterUser, sortBy, direction);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "清理图片失败");
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
   const pageCount = result ? Math.max(1, Math.ceil(result.totalItems / PAGE_SIZE)) : 1;
