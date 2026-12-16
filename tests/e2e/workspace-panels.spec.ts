@@ -1,5 +1,92 @@
 import { test, expect } from "@playwright/test";
 
+test("page creation waits, saves current edits, prevents duplicate requests and allows retry after failure", async ({ page, baseURL }, testInfo) => {
+  if (process.env.E2E_ALLOW_MUTATIONS !== "1" || baseURL !== "http://127.0.0.1:3002") throw new Error("Disposable server required");
+  const headers = { Origin: baseURL }, password = "BrowserTest12345";
+  expect((await page.request.post("/api/auth/register", { headers, data: { username: `create_${Date.now()}`, password, confirmPassword: password } })).ok()).toBe(true);
+  expect((await page.request.patch("/api/settings", { headers, data: { autoSaveMode: "off" } })).ok()).toBe(true);
+  const { notebook } = await (await page.request.post("/api/notebooks", { headers, data: { title: "创建等待" } })).json();
+  const { page: original } = await (await page.request.post(`/api/notebooks/${notebook.id}/pages`, { headers, data: { title: "原有页面" } })).json();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/app?page=${original.id}`); await expect(page.locator(".notebook-editor")).toBeVisible();
+  await page.locator(".notebook-editor").fill("新建前需要保存的内容");
+  const trigger = page.getByRole("button", { name: "新建页面", exact: true, includeHidden: true });
+  const submit = async (title: string) => {
+    await trigger.click();
+    const form = page.getByRole("dialog", { name: "新建页面", exact: true });
+    await form.getByRole("textbox", { name: "页面标题", exact: true }).fill(title);
+    await form.getByRole("button", { name: "创建页面", exact: true }).click();
+  };
+  // Cancelling the form must also release the synchronous creation guard.
+  await trigger.click(); await page.getByRole("dialog", { name: "新建页面", exact: true }).getByRole("button", { name: "取消", exact: true }).click();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  let requests = 0;
+  await page.route(`**/api/notebooks/${notebook.id}/pages`, async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    requests++; await gate; await route.continue();
+  });
+  await submit("慢速创建页面");
+  const progress = page.getByRole("dialog", { name: "新建页面", exact: true });
+  await expect(progress.getByRole("status")).toHaveText("正在创建页面，请稍候…");
+  await expect(progress).toBeFocused(); await expect(trigger).toBeDisabled();
+  await expect.poll(() => requests).toBe(1);
+  expect((await (await page.request.get(`/api/pages/${original.id}`)).json()).page.content).toContain("新建前需要保存的内容");
+  await page.keyboard.press("Escape"); await page.mouse.click(5, 5); await page.keyboard.press("Tab");
+  await page.keyboard.type("等待时不能编辑"); await expect(progress).toBeVisible();
+  await trigger.evaluate((button: HTMLButtonElement) => { button.click(); button.click(); });
+  expect(requests).toBe(1);
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const preset of ["compact", "standard", "large"]) {
+      await page.locator("html").evaluate((html, value) => html.setAttribute("data-ui-font-size", value), preset);
+      for (const dark of [false, true]) {
+        await page.locator("html").evaluate((html, enabled) => html.classList.toggle("dark", enabled), dark);
+        await expect(progress).toHaveCSS("background-color", dark ? "rgb(37, 40, 45)" : "rgb(246, 245, 243)");
+        expect(await progress.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+        if (preset === "standard" && [1440, 390].includes(width)) await page.screenshot({ path: testInfo.outputPath(`creating-${width}-${dark ? "dark" : "light"}.png`) });
+      }
+    }
+  }
+  release(); await expect(progress).toHaveCount(0);
+  await expect(page.getByLabel("页面标题", { exact: true })).toHaveValue("慢速创建页面");
+  expect((await (await page.request.get(`/api/notebooks/${notebook.id}/pages`)).json()).pages).toHaveLength(2);
+  expect((await (await page.request.get(`/api/pages/${original.id}`)).json()).page.content).not.toContain("等待时不能编辑");
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.unroute(`**/api/notebooks/${notebook.id}/pages`);
+  await page.route(`**/api/notebooks/${notebook.id}/pages`, (route) => route.request().method() === "POST" ? route.fulfill({ status: 503, json: { error: "模拟创建失败，请重试" } }) : route.continue());
+  await submit("失败后重试");
+  await expect(page.getByText("模拟创建失败，请重试", { exact: true })).toBeVisible();
+  await expect(progress).toHaveCount(0); await expect(trigger).toBeEnabled();
+  await expect(page.getByLabel("页面标题", { exact: true })).toHaveValue("慢速创建页面");
+  await page.unroute(`**/api/notebooks/${notebook.id}/pages`);
+  await submit("失败后重试"); await expect(progress).toHaveCount(0);
+  await expect(page.getByLabel("页面标题", { exact: true })).toHaveValue("失败后重试");
+  expect((await (await page.request.get(`/api/notebooks/${notebook.id}/pages`)).json()).pages).toHaveLength(3);
+});
+
+test("page creation stops on a save conflict and keeps the current editor and draft", async ({ page, baseURL }) => {
+  if (process.env.E2E_ALLOW_MUTATIONS !== "1" || baseURL !== "http://127.0.0.1:3002") throw new Error("Disposable server required");
+  const headers = { Origin: baseURL }, password = "BrowserTest12345";
+  expect((await page.request.post("/api/auth/register", { headers, data: { username: `create_conflict_${Date.now()}`, password, confirmPassword: password } })).ok()).toBe(true);
+  expect((await page.request.patch("/api/settings", { headers, data: { autoSaveMode: "off" } })).ok()).toBe(true);
+  const { notebook } = await (await page.request.post("/api/notebooks", { headers, data: { title: "创建冲突" } })).json();
+  const { page: original } = await (await page.request.post(`/api/notebooks/${notebook.id}/pages`, { headers, data: { title: "保留原页面" } })).json();
+  await page.setViewportSize({ width: 1440, height: 900 }); await page.goto(`/app?page=${original.id}`);
+  const editor = page.locator(".notebook-editor"); await expect(editor).toBeVisible(); await editor.fill("未保存的冲突内容");
+  await page.route(`**/api/pages/${original.id}`, (route) => route.request().method() === "PATCH" ? route.fulfill({ status: 409, json: { error: "页面存在版本冲突", currentVersion: 99 } }) : route.continue());
+  let requests = 0;
+  await page.route(`**/api/notebooks/${notebook.id}/pages`, (route) => { if (route.request().method() === "POST") requests++; return route.continue(); });
+  await page.getByRole("button", { name: "新建页面", exact: true }).click();
+  await page.getByRole("dialog", { name: "新建页面", exact: true }).getByRole("button", { name: "创建页面", exact: true }).click();
+  await expect(page.getByText("检测到版本冲突", { exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "新建页面", exact: true })).toHaveCount(0);
+  expect(requests).toBe(0); await expect(editor).toHaveText("未保存的冲突内容");
+  await expect(page.getByLabel("页面标题", { exact: true })).toHaveValue("保留原页面");
+  expect(await page.evaluate((id) => localStorage.getItem(`cloud-notebook-draft:${id}`), original.id)).toContain("未保存的冲突内容");
+});
+
 test("empty and short paper fill available height without changing versions", async ({ page, baseURL }, testInfo) => {
   if (process.env.E2E_ALLOW_MUTATIONS !== "1" || baseURL !== "http://127.0.0.1:3002") throw new Error("Disposable server required");
   const headers = { Origin: baseURL };
@@ -107,7 +194,7 @@ test("workspace navigation, export choices and trash route share the refined lay
  const {page:note}=await(await page.request.post(`/api/notebooks/${notebook.id}/pages`,{headers,data:{title:"布局页面"}})).json();
  await page.setViewportSize({width:1440,height:900});await page.goto(`/app?page=${note.id}`);await expect(page.locator(".notebook-editor")).toBeVisible();
  expect((await page.locator(".sidebar").boundingBox())!.width).toBe(285);await expect(page.locator(".pages-panel-title")).toHaveCount(0);
- await expect(page.getByLabel("应用版本")).toHaveText("Ver 1.1.1206");
+ await expect(page.getByLabel("应用版本")).toHaveText("Ver 1.1.1216");
  const checkTopbar = async () => {
    const topbar = page.locator(".editor-topbar");
    expect(await topbar.evaluate((element) => {

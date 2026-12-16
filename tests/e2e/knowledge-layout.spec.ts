@@ -116,6 +116,36 @@ test("trash shares library heading typography and layout while retaining restore
   await expect(page.locator(".trash-item")).toHaveCount(0);
   await expect(page.locator(".trash-header-actions")).toHaveCount(0);
   await expect(page.locator(".trash-page-title p")).toHaveText("已删除的内容保留 7 天");
+  const captionStyle = async (selector: string, filters: string) => page.locator(selector).evaluate((element, filterSelector) => {
+    const style = getComputedStyle(element), box = element.getBoundingClientRect();
+    const filter = document.querySelector(filterSelector)!;
+    const filterBox = filter.getBoundingClientRect();
+    return { fontSize: style.fontSize, lineHeight: style.lineHeight, color: style.color, height: box.height,
+      padding: style.paddingBlock, border: style.borderBottom, gap: box.top - filterBox.bottom,
+      left: box.left - filterBox.left, right: filterBox.right - box.right, filterGap: getComputedStyle(filter).gap };
+  }, filters);
+  for (const preset of ["compact", "standard", "large"]) {
+    expect((await page.request.patch("/api/settings/typography", { headers, data: { uiFontSize: preset } })).ok()).toBe(true);
+    for (const width of [1440, 768, 390, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const dark of [false, true]) {
+        await page.goto("/app/library"); await expect(page.locator(".knowledge-list-caption")).toBeVisible();
+        await page.locator("html").evaluate((html, enabled) => html.classList.toggle("dark", enabled), dark);
+        const libraryCaption = await captionStyle(".knowledge-list-caption", ".knowledge-library-filters");
+        await page.goto("/app/trash"); await expect(page.locator(".trash-list-caption")).toHaveText("垃圾箱为空");
+        await page.locator("html").evaluate((html, enabled) => html.classList.toggle("dark", enabled), dark);
+        expect(await captionStyle(".trash-list-caption", ".trash-filters")).toEqual(libraryCaption);
+        await expect(page.locator(".trash-list-caption")).toHaveCSS("border-bottom-width", "1px");
+        if (preset === "standard" && [1440, 390].includes(width)) await page.screenshot({ path: testInfo.outputPath(`trash-empty-${width}-${dark ? "dark" : "light"}.png`) });
+        if (width <= 950) {
+          const navigation = page.getByRole("button", { name: "显示导航", exact: true });
+          await expect(navigation.locator("svg")).toHaveClass(/lucide-menu/);
+          await navigation.click(); await expect(page.locator(".workspace")).toHaveClass(/show-sidebar/);
+          await page.getByRole("button", { name: "关闭导航", exact: true }).click();
+        }
+      }
+    }
+  }
 });
 
 test("mention menu, truncated preview and reference repair remain readable without horizontal overflow", async ({ page, baseURL }, testInfo) => {

@@ -94,8 +94,8 @@ test("logout waits visibly, flushes edits, revokes the old cookie and stays sign
   let requests = 0;
   await page.route("**/api/auth/logout", async (route) => { requests++; const response = await route.fetch(); await gate; await route.fulfill({ response }); });
   await logout(page);
-  await expect(page.locator(".logout-progress")).toBeVisible();
-  await expect(page.locator(".logout-progress")).toBeFocused();
+  await expect(page.getByRole("dialog", { name: "退出登录", exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "退出登录", exact: true })).toBeFocused();
   await page.keyboard.type("should not edit the note");
   expect(requests).toBe(1);
   release();
@@ -116,7 +116,7 @@ test("failed logout is visible and retry succeeds without fake navigation", asyn
   await page.route("**/api/auth/logout", (route) => route.fulfill({ status: 503, json: { error: "服务器暂时无法完成退出，请重试" } }));
   await logout(page);
   await expect(page.getByText("服务器暂时无法完成退出，请重试", { exact: true })).toBeVisible();
-  await expect(page.locator(".logout-progress")).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "退出登录", exact: true })).toHaveCount(0);
   expect(new URL(page.url()).pathname).toBe("/app");
   expect((await page.request.get("/api/auth/me")).status()).toBe(200);
   await page.unroute("**/api/auth/logout");
@@ -131,7 +131,7 @@ test("logout retains the session and local draft when saving has a conflict", as
   await page.getByLabel("页面标题", { exact: true }).fill("Local unsaved title");
   await logout(page);
   await expect(page.getByText("请先保存或解决当前页面的版本冲突", { exact: true })).toBeVisible();
-  await expect(page.locator(".logout-progress")).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "退出登录", exact: true })).toHaveCount(0);
   expect(logoutRequests).toBe(0);
   expect((await page.request.get("/api/auth/me")).status()).toBe(200);
   expect(await page.evaluate((id) => localStorage.getItem(`cloud-notebook-draft:${id}`), note.id)).toContain("Local unsaved title");

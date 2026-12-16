@@ -107,6 +107,7 @@ docker compose -f docker-compose.e2e.yml down
 | 字号与文档／打印隔离 | `unit/ui-typography.test.ts`、`integration/ui-typography-migration.test.ts`、`e2e/typography.spec.ts` |
 | 共享界面与弹窗行为 | `unit/ui-design-contracts.test.ts`（变量、关闭控件、Radix 及内联颜色边界）、`e2e/ui-consistency.spec.ts`（同级导航／筛选、Tab／Esc／焦点返回、恢复后编辑器替换、嵌套确认及主题／禁用状态）、`e2e/notebook-home-crop.spec.ts`（裁剪标题与底部按钮可见性） |
 | 正文默认／选区字号 | `unit/editor-font-size.test.ts`、`e2e/editor-workspace.spec.ts`（继承字号、显式字号、混合选区与读取不改写） |
+| 文本对齐与工具栏选中态 | `e2e/editor-workspace.spec.ts`（页面／词条四种对齐、混合选区、标题／代码块、撤销重做、保存回读与响应式主题）、`e2e/editor-idle.spec.ts` |
 | 快捷键、退出 | `unit/keyboard-shortcuts.test.ts`、`e2e/keyboard-logout-layout.spec.ts` |
 | 知识库、引用、IME | `integration/knowledge.test.ts`、`unit/knowledge-mention-plugin.test.ts`、`e2e/knowledge-workspace.spec.ts`、`e2e/knowledge-input-admin.spec.ts` |
 | 知识库与引用弹窗布局 | `e2e/knowledge-layout.spec.ts` |
@@ -114,7 +115,7 @@ docker compose -f docker-compose.e2e.yml down
 | 管理员用户 ZIP 恢复 | `integration/user-knowledge-backup.test.ts`、`e2e/knowledge-workspace.spec.ts` |
 | 图片、永久删除、存储清理 | `integration/admin-user-deletion.test.ts`、`integration/missing-asset-cleanup.test.ts`、`unit/asset-references.test.ts`、`e2e/admin-users-storage.spec.ts` |
 | 管理员知识库访问限制 | `e2e/knowledge-input-admin.spec.ts`（入口移除、旧页面跳转及接口拒绝） |
-| 封面、面板、滚动 | `e2e/notebook-home-crop.spec.ts`、`e2e/workspace-panels.spec.ts`、`e2e/sidebar-scrolling.spec.ts` |
+| 新建页面等待与重复提交、封面、面板、滚动 | `e2e/workspace-panels.spec.ts`（创建等待、重复提交、失败重试及保存冲突）、`e2e/notebook-home-crop.spec.ts`、`e2e/sidebar-scrolling.spec.ts` |
 | 表格逻辑列上限 | `unit/table-limit.test.ts`、`e2e/table-columns.spec.ts` |
 
 表中路径相对 `tests/`。按实际修改补充测试；涉及认证、版本、恢复和附件归属时，不能只测纯函数。备份、迁移升级和清理必须做专项失败／回滚验证。

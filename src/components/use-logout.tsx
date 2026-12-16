@@ -1,8 +1,7 @@
 "use client";
 
-import * as Dialog from "@radix-ui/react-dialog";
 import { useRef, useState } from "react";
-import { LoaderCircle } from "lucide-react";
+import { OperationProgress } from "@/components/ui/dialog";
 import { notify } from "@/lib/notifications";
 import { requestLogout } from "@/lib/logout-client";
 
@@ -28,16 +27,5 @@ export function useLogout(beforeLogout?: () => Promise<void>) {
 }
 
 export function LogoutProgress({ pending }: { pending: boolean }) {
-  return <Dialog.Root open={pending}>
-    <Dialog.Portal>
-      <Dialog.Overlay className="logout-backdrop" />
-      <Dialog.Content className="logout-progress" onEscapeKeyDown={(event) => event.preventDefault()} onInteractOutside={(event) => event.preventDefault()}>
-        <Dialog.Title className="sr-only">退出登录</Dialog.Title>
-        <div role="status" aria-live="polite">
-          <LoaderCircle className="spin" size={22} />
-          <Dialog.Description asChild><span>正在退出登录，请稍候…</span></Dialog.Description>
-        </div>
-      </Dialog.Content>
-    </Dialog.Portal>
-  </Dialog.Root>;
+  return <OperationProgress pending={pending} title="退出登录" message="正在退出登录，请稍候…" />;
 }

@@ -25,7 +25,7 @@ test("Favicon, shared theme controls, preferences-only app theme, search icons a
   expect((await page.request.patch(`/api/pages/${note.id}`, { headers, data: { version: note.version, content: { type: "doc", content: Array.from({ length: 80 }, (_, i) => ({ type: "paragraph", content: [{ type: "text", text: `search needle ${i}` }] })) } } })).ok()).toBeTruthy();
   await page.goto(`/app?page=${note.id}`);
   await expect(page.locator(".notebook-editor")).toBeVisible();
-  await expect(page.getByLabel("应用版本")).toHaveText("Ver 1.1.1206");
+  await expect(page.getByLabel("应用版本")).toHaveText("Ver 1.1.1216");
   await page.getByRole("button", { name: "搜索当前页面", exact: true }).click();
   const input = page.getByRole("searchbox", { name: "搜索当前页面正文", exact: true });
   await input.fill("needle");
@@ -67,7 +67,7 @@ test("Favicon, shared theme controls, preferences-only app theme, search icons a
     await page.screenshot({ path: testInfo.outputPath(`editor-${width}.png`) });
     await viewport.getByRole("button", { name: "关闭通知", exact: true }).click();
   }
-  await page.getByLabel("显示文件夹", { exact: true }).click();
+  await page.getByLabel("显示导航", { exact: true }).click();
   await page.getByRole("button", { name: "垃圾箱", exact: true }).click();
   await expect(page.locator(".editor-scroll")).toHaveCount(0);
   await expect(page.locator(".toast-viewport")).toHaveCount(1);
@@ -75,7 +75,7 @@ test("Favicon, shared theme controls, preferences-only app theme, search icons a
   await page.goto("/app");
   await expect(page.locator(".editor-empty-topbar")).toBeVisible();
   await expect(page.locator(".workspace .theme-toggle")).toHaveCount(0);
-  await expect(page.getByLabel("显示文件夹", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("显示导航", { exact: true })).toBeVisible();
   await expect(page.getByLabel("显示页面列表", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "我的笔记本", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "导入笔记本 (.cnf)", exact: true })).toBeVisible();

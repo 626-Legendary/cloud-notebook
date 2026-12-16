@@ -17,7 +17,7 @@ import type { EditorView } from "@tiptap/pm/view";
 import {
   AlignCenter, AlignJustify, AlignLeft, AlignRight, AlertCircle, AlertTriangle,
   Bold, Eraser, CheckCircle2, ChevronRight, Clock3, Code2,
-  Folder, Highlighter, ImagePlus, Italic, Link2, List, ListOrdered, LoaderCircle, NotebookPen,
+  Menu, Highlighter, ImagePlus, Italic, Link2, List, ListOrdered, LoaderCircle, NotebookPen,
   Minus, Palette, Quote, Redo2, Rows3, Columns3, Table2, Trash2, Strikethrough, Underline as UnderlineIcon,
   Undo2, FileDown, RotateCcw, Image as ImageIcon, Save, Search, ChevronUp, ChevronDown
 } from "lucide-react";
@@ -615,7 +615,7 @@ export function PageEditor({
   const currentHighlightColor = editor?.getAttributes("highlight").color as string | undefined;
   const selectedFontFamily = editor ? resolveFontFamily(selectedMarkAttribute(editor, "fontFamily")) : "";
   const selectedTextColor = editor ? selectedMarkAttribute(editor, "color") : "";
-  const selectedTextAlign = editor?.getAttributes("textAlign").textAlign ?? "left";
+  const selectedTextAlign = (["left", "center", "right", "justify"] as const).find((alignment) => editor?.isActive({ textAlign: alignment }));
   const imageAttributes = editor?.getAttributes("image") as { alignment?: string; displayWidth?: number } | undefined;
   const imageSelected = Boolean(editor?.isActive("image"));
   void selectionRevision;
@@ -627,7 +627,7 @@ export function PageEditor({
       <header className="editor-topbar">
         <div className="editor-topbar-navigation-row">
           <div className="editor-navigation">
-        {resourceType === "page" && <button className="icon-button mobile-nav-toggle" type="button" title="显示文件夹" aria-label="显示文件夹" onClick={onOpenSidebar}><Folder size={16} /></button>}
+        {resourceType === "page" && <button className="icon-button mobile-nav-toggle" type="button" title="显示导航" aria-label="显示导航" onClick={onOpenSidebar}><Menu size={16} aria-hidden="true" /></button>}
         {resourceType === "page" && <button className="icon-button mobile-nav-toggle" type="button" title="显示页面列表" aria-label="显示页面列表" onClick={onOpenPages}><NotebookPen size={16} /></button>}
         <nav className="breadcrumbs" aria-label="页面路径">
           {resourceType === "entry" ? <><span>知识库</span><ChevronRight size={14} /><span aria-current="page" title={page.title}>{breadcrumbTitle(page.title)}</span></> : <>
@@ -764,10 +764,10 @@ export function PageEditor({
           <div className="toolbar-group" aria-label="段落格式">
             <button className={`toolbar-button ${editor.isActive("bulletList") ? "active" : ""}`} aria-label="项目列表" aria-pressed={editor.isActive("bulletList")} title="项目列表" onMouseDown={preserveSelection} onClick={() => applyAtSelection((active) => active.chain().toggleBulletList().run())}><List size={16} /></button>
             <button className={`toolbar-button ${editor.isActive("orderedList") ? "active" : ""}`} aria-label="编号列表" aria-pressed={editor.isActive("orderedList")} title="编号列表" onMouseDown={preserveSelection} onClick={() => applyAtSelection((active) => active.chain().toggleOrderedList().run())}><ListOrdered size={16} /></button>
-            <button className={`toolbar-button ${selectedTextAlign === "left" ? "active" : ""}`} aria-label="左对齐" title="左对齐" onMouseDown={preserveSelection} onClick={() => applyAtSelection((active) => active.chain().setTextAlign("left").run())}><AlignLeft size={16} /></button>
-            <button className={`toolbar-button ${selectedTextAlign === "center" ? "active" : ""}`} aria-label="居中对齐" title="居中对齐" onMouseDown={preserveSelection} onClick={() => applyAtSelection((active) => active.chain().setTextAlign("center").run())}><AlignCenter size={16} /></button>
-            <button className={`toolbar-button ${selectedTextAlign === "right" ? "active" : ""}`} aria-label="右对齐" title="右对齐" onMouseDown={preserveSelection} onClick={() => applyAtSelection((active) => active.chain().setTextAlign("right").run())}><AlignRight size={16} /></button>
-            <button className={`toolbar-button ${selectedTextAlign === "justify" ? "active" : ""}`} aria-label="两端对齐" title="两端对齐" onMouseDown={preserveSelection} onClick={() => applyAtSelection((active) => active.chain().setTextAlign("justify").run())}><AlignJustify size={16} /></button>
+            <button className={`toolbar-button ${selectedTextAlign === "left" ? "active" : ""}`} aria-label="左对齐" aria-pressed={selectedTextAlign === "left"} title="左对齐" onMouseDown={preserveSelection} onClick={() => applyAtSelection((active) => active.chain().setTextAlign("left").run())}><AlignLeft size={16} /></button>
+            <button className={`toolbar-button ${selectedTextAlign === "center" ? "active" : ""}`} aria-label="居中对齐" aria-pressed={selectedTextAlign === "center"} title="居中对齐" onMouseDown={preserveSelection} onClick={() => applyAtSelection((active) => active.chain().setTextAlign("center").run())}><AlignCenter size={16} /></button>
+            <button className={`toolbar-button ${selectedTextAlign === "right" ? "active" : ""}`} aria-label="右对齐" aria-pressed={selectedTextAlign === "right"} title="右对齐" onMouseDown={preserveSelection} onClick={() => applyAtSelection((active) => active.chain().setTextAlign("right").run())}><AlignRight size={16} /></button>
+            <button className={`toolbar-button ${selectedTextAlign === "justify" ? "active" : ""}`} aria-label="两端对齐" aria-pressed={selectedTextAlign === "justify"} title="两端对齐" onMouseDown={preserveSelection} onClick={() => applyAtSelection((active) => active.chain().setTextAlign("justify").run())}><AlignJustify size={16} /></button>
           </div>
           <span className="toolbar-divider" />
           <div className="toolbar-group" aria-label="插入内容">

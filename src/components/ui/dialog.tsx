@@ -1,6 +1,7 @@
 "use client";
 
 import * as DialogPrimitive from "@radix-ui/react-dialog";
+import { LoaderCircle } from "lucide-react";
 import { createContext, ReactNode, useCallback, useContext, useId, useRef, useState, type RefObject } from "react";
 
 import { CoverCropDialog } from "@/components/cover-crop-dialog";
@@ -39,6 +40,28 @@ export function Modal({ title, titleId, closeLabel = "关闭", onClose, children
         <header className="modal-header"><DialogPrimitive.Title id={resolvedTitleId} className="ui-dialog-title">{title}</DialogPrimitive.Title><div className="modal-header-actions">{actions}<DialogPrimitive.Close asChild><CloseButton label={closeLabel} disabled={busy} /></DialogPrimitive.Close></div></header>
         {children}
         {footer && <footer className="modal-footer">{footer}</footer>}
+      </DialogPrimitive.Content>
+    </DialogPrimitive.Portal>
+  </DialogPrimitive.Root>;
+}
+
+export function OperationProgress({ pending, title, message, fallbackFocusRef }: {
+  pending: boolean;
+  title: string;
+  message: string;
+  fallbackFocusRef?: RefObject<HTMLElement | null>;
+}) {
+  const { captureFocus, restoreFocus } = useDialogFocus({ fallbackFocusRef });
+  return <DialogPrimitive.Root open={pending}>
+    <DialogPrimitive.Portal>
+      <DialogPrimitive.Overlay className="operation-backdrop" />
+      <DialogPrimitive.Content className="operation-progress" onOpenAutoFocus={captureFocus} onCloseAutoFocus={restoreFocus}
+        onEscapeKeyDown={(event) => event.preventDefault()} onInteractOutside={(event) => event.preventDefault()}>
+        <DialogPrimitive.Title className="sr-only">{title}</DialogPrimitive.Title>
+        <div role="status" aria-live="polite">
+          <LoaderCircle className="spin" size={22} aria-hidden="true" />
+          <DialogPrimitive.Description asChild><span>{message}</span></DialogPrimitive.Description>
+        </div>
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>
   </DialogPrimitive.Root>;

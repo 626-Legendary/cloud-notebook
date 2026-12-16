@@ -63,7 +63,7 @@ async function expectFocusCycle(page: Page, dialog: Locator) {
   await last.focus(); await page.keyboard.press("Tab"); await expect(first).toBeFocused();
 }
 
-test("workspace dialogs trap focus, close on Escape and restore their opening controls", async ({ page, baseURL }) => {
+test("workspace dialogs trap focus, close on Escape and restore their opening controls", async ({ page, baseURL }, testInfo) => {
   const { note } = await createNote(page, baseURL!);
   await page.locator(".notebook-editor").fill("仍需保留的正文");
   await page.locator(".editor-actions").getByRole("button", { name: "保存", exact: true }).click();
@@ -92,6 +92,42 @@ test("workspace dialogs trap focus, close on Escape and restore their opening co
   const devices = page.getByRole("dialog", { name: "登录设备", exact: true });
   await expect(devices.getByText("当前设备", { exact: true })).toBeVisible();
   await expectFocusCycle(page, devices); await page.keyboard.press("Escape"); await expect(settings).toBeFocused();
+  const version = await page.getByLabel("应用版本", { exact: true }).innerText();
+  for (const width of [1440, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    if (width <= 950) {
+      const navigation = page.getByRole("button", { name: "显示导航", exact: true });
+      await expect(navigation.locator("svg")).toHaveClass(/lucide-menu/);
+      await navigation.click(); await expect(page.locator(".workspace")).toHaveClass(/show-sidebar/);
+    }
+    await settings.click();
+    const menuItems = await page.getByRole("menu").getByRole("menuitem").allTextContents();
+    expect(menuItems.slice(-3)).toEqual(["登录设备", "关于应用", "退出登录"]);
+    const aboutItem = page.getByRole("menuitem", { name: "关于应用", exact: true });
+    await expect(aboutItem.locator("svg")).toHaveClass(/lucide-info/);
+    await aboutItem.click();
+    const about = page.getByRole("dialog", { name: "关于应用", exact: true });
+    await expect(about.getByText("Cloud Notebook", { exact: true })).toBeVisible();
+    await expect(about.getByText(version, { exact: true })).toBeVisible();
+    await expect(about.getByRole("img")).toHaveAttribute("src", "/icon.png");
+    for (const preset of ["compact", "standard", "large"]) {
+      await page.locator("html").evaluate((html, value) => html.setAttribute("data-ui-font-size", value), preset);
+      for (const dark of [false, true]) {
+        await page.locator("html").evaluate((html, enabled) => html.classList.toggle("dark", enabled), dark);
+        await expect(about).toHaveCSS("background-color", dark ? "rgb(37, 40, 45)" : "rgb(246, 245, 243)");
+        expect(await about.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+        if (preset === "standard" && [1440, 390].includes(width)) await page.screenshot({ path: testInfo.outputPath(`about-${width}-${dark ? "dark" : "light"}.png`) });
+      }
+    }
+    await expectFocusCycle(page, about);
+    expect(await about.evaluate((element) => { const box = element.getBoundingClientRect(); return box.x >= 0 && box.right <= innerWidth; })).toBe(true);
+    await page.keyboard.press("Escape"); await expect(about).toHaveCount(0); await expect(settings).toBeFocused();
+    await settings.click(); await aboutItem.click();
+    await about.getByRole("button", { name: "完成", exact: true }).click(); await expect(settings).toBeFocused();
+    if (width <= 950) await page.getByRole("button", { name: "关闭导航", exact: true }).click();
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.locator("html").evaluate((html) => { html.setAttribute("data-ui-font-size", "standard"); html.classList.remove("dark"); });
   expect((await (await page.request.get(`/api/pages/${note.id}`)).json()).page.content).toContain("仍需保留的正文");
 
   await page.locator(".notebook-editor").fill("恢复前的修改");

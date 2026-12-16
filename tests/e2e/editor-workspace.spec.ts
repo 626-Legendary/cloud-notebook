@@ -1,5 +1,5 @@
 import { writeFile } from "node:fs/promises";
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 
 const text = (value: string) => ({ type: "text", text: value });
 const paragraph = (value: string) => ({ type: "paragraph", content: [text(value)] });
@@ -13,6 +13,116 @@ async function selectFirstParagraph(page: Page) {
     element.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
   });
   await expect(page.locator(".bubble-menu")).toBeVisible();
+}
+
+for (const resource of ["page", "entry"] as const) {
+  test(`text alignment toolbar follows selections, history and saved content in ${resource}`, async ({ page, baseURL }, testInfo) => {
+    if (process.env.E2E_ALLOW_MUTATIONS !== "1" || baseURL !== "http://127.0.0.1:3002") throw new Error("Disposable 3002 server required");
+    const headers = { Origin: baseURL }, password = "BrowserTest12345";
+    expect((await page.request.post("/api/auth/register", { headers, data: { username: `alignment_${resource}_${Date.now()}`, password, confirmPassword: password } })).ok()).toBe(true);
+    expect((await page.request.patch("/api/settings", { headers, data: { autoSaveMode: "off" } })).ok()).toBe(true);
+    const content = { type: "doc", content: [
+      paragraph("默认左对齐段落"),
+      { type: "heading", attrs: { level: 2, textAlign: "center" }, content: [text("居中标题")] },
+      { type: "paragraph", attrs: { textAlign: "right" }, content: [text("右对齐段落")] },
+      { type: "paragraph", attrs: { textAlign: "justify" }, content: [text("两端对齐段落")] },
+      { type: "codeBlock", content: [text("代码块")] },
+      paragraph("末尾段落")
+    ] };
+    let id: string;
+    if (resource === "page") {
+      const { notebook } = await (await page.request.post("/api/notebooks", { headers, data: { title: "对齐状态" } })).json();
+      const { page: note } = await (await page.request.post(`/api/notebooks/${notebook.id}/pages`, { headers, data: { title: "对齐状态页面" } })).json();
+      id = note.id;
+      expect((await page.request.patch(`/api/pages/${id}`, { headers, data: { version: note.version, content } })).ok()).toBe(true);
+    } else {
+      const response = await page.request.post("/api/knowledge", { headers, data: { title: "对齐状态词条", content } });
+      expect(response.ok()).toBe(true); id = (await response.json()).entry.id;
+    }
+    const scope = page.locator(resource === "page" ? ".workspace > .editor-panel" : ".knowledge-dialog");
+    const editor = scope.locator('.notebook-editor[contenteditable="true"]');
+    const toolbar = scope.locator(".toolbar-formatting");
+    const alignments = [["左对齐", "left"], ["居中对齐", "center"], ["右对齐", "right"], ["两端对齐", "justify"]] as const;
+    const button = (label: string) => toolbar.getByRole("button", { name: label, exact: true, includeHidden: true });
+    const expectAlignment = async (expected: string | null) => {
+      for (const [label, value] of alignments) {
+        const control = button(label);
+        if (value === expected) await expect(control).toHaveClass(/\bactive\b/);
+        else await expect(control).not.toHaveClass(/\bactive\b/);
+        await expect(control).toHaveAttribute("aria-pressed", String(value === expected));
+      }
+    };
+    const open = async () => {
+      await page.goto(resource === "page" ? `/app?page=${id}` : "/app/library");
+      if (resource === "entry") {
+        await page.getByRole("button", { name: "打开词条：对齐状态词条", exact: true }).click();
+        await scope.getByRole("button", { name: "编辑词条", exact: true }).click();
+      }
+      await expect(editor).toBeVisible();
+    };
+    const save = () => (resource === "page" ? scope.locator(".editor-actions") : scope.locator(".knowledge-dialog-header")).getByRole("button", { name: "保存", exact: true }).click();
+    const selectBlocks = async (first: number, last: number) => editor.evaluate((element, indices) => {
+      (element as HTMLElement).focus();
+      const start = element.children[indices[0]], end = element.children[indices[1]];
+      const range = document.createRange(); range.setStart(start, 0); range.setEnd(end, end.childNodes.length);
+      const selection = window.getSelection()!; selection.removeAllRanges(); selection.addRange(range);
+      element.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    }, [first, last]);
+    const read = async () => (await (await page.request.get(`/api/${resource === "page" ? "pages" : "knowledge"}/${id}`)).json())[resource];
+    await page.setViewportSize({ width: 1440, height: 900 }); await open();
+    await editor.evaluate((element) => { (element as HTMLElement).dataset.alignmentProbe = "kept"; });
+    await editor.locator("p").first().click(); await button("居中对齐").click();
+    await expect(editor.locator("p").first()).toHaveCSS("text-align", "center");
+    await expectAlignment("center");
+    for (const [label, value] of [alignments[2], alignments[3], alignments[0], alignments[1]]) {
+      await button(label).click(); await expectAlignment(value);
+      await expect(editor.locator("p").first()).toHaveCSS("text-align", value);
+      await expect(editor).toHaveAttribute("data-alignment-probe", "kept");
+    }
+    await save(); await expect.poll(async () => JSON.parse((await read()).content).content[0].attrs.textAlign).toBe("center");
+    await open();
+    const saved = await read();
+    await editor.locator("h2").click(); await expectAlignment("center");
+    await editor.locator("p").nth(1).click(); await expectAlignment("right");
+    await editor.locator("p").nth(2).click(); await expectAlignment("justify");
+    await editor.locator("p").last().click(); await expectAlignment("left");
+    await editor.locator("code").click(); await expectAlignment(null);
+    await selectBlocks(0, 1); await expectAlignment("center");
+    await selectBlocks(0, 2); await expectAlignment(null);
+    expect((await read()).content).toBe(saved.content); expect((await read()).version).toBe(saved.version);
+    await button("两端对齐").click(); await expectAlignment("justify");
+    for (const block of [editor.locator("p").first(), editor.locator("h2"), editor.locator("p").nth(1)]) await expect(block).toHaveCSS("text-align", "justify");
+    await scope.getByRole("button", { name: "撤销", exact: true }).click(); await expectAlignment(null);
+    await expect(editor.locator("h2")).toHaveCSS("text-align", "center");
+    await expect(editor.locator("p").nth(1)).toHaveCSS("text-align", "right");
+    await scope.getByRole("button", { name: "重做", exact: true }).click(); await expectAlignment("justify");
+    await editor.locator("h2").click();
+    for (const width of [1440, 768]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const preset of ["compact", "standard", "large"]) {
+        await page.locator("html").evaluate((html, value) => html.setAttribute("data-ui-font-size", value), preset);
+        for (const dark of [false, true]) {
+          await page.locator("html").evaluate((html, enabled) => html.classList.toggle("dark", enabled), dark);
+          await button("居中对齐").click(); await expectAlignment("center");
+          await expectDistinctButtonStyles(button("居中对齐"), button("左对齐"));
+          if (preset === "standard") await page.screenshot({ path: testInfo.outputPath(`alignment-${resource}-${width}-${dark ? "dark" : "light"}.png`) });
+        }
+      }
+    }
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 900 }); await expect(toolbar).toBeHidden();
+      await editor.locator("h2").click(); await editor.press("Control+Shift+r");
+      await expect(editor.locator("h2")).toHaveCSS("text-align", "right"); await expectAlignment("right");
+    }
+  });
+}
+
+async function expectDistinctButtonStyles(active: Locator, inactive: Locator) {
+  expect(await active.evaluate((element) => {
+    const style = getComputedStyle(element); return { background: style.backgroundColor, color: style.color };
+  })).not.toEqual(await inactive.evaluate((element) => {
+    const style = getComputedStyle(element); return { background: style.backgroundColor, color: style.color };
+  }));
 }
 
 test("inherited body sizes display as 18px while explicit sizes and headings stay intact", async ({ page, baseURL }) => {

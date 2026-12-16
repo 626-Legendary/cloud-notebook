@@ -6,7 +6,7 @@ type Preset = keyof typeof presets;
 
 async function chooseSize(page: Page, preset: Preset) {
   const settings = page.getByRole("button", { name: "账号与设置", exact: true });
-  if (await page.getByLabel("显示文件夹", { exact: true }).isVisible() && !(await page.locator(".workspace").getAttribute("class"))?.includes("show-sidebar")) await page.getByLabel("显示文件夹", { exact: true }).click();
+  if (await page.getByLabel("显示导航", { exact: true }).isVisible() && !(await page.locator(".workspace").getAttribute("class"))?.includes("show-sidebar")) await page.getByLabel("显示导航", { exact: true }).click();
   await settings.click();
   await page.getByRole("menuitem", { name: "界面字号", exact: true }).hover();
   await page.getByRole("menuitemradio", { name: labels[preset], exact: true }).click();
@@ -176,7 +176,7 @@ test("administrator sidebar matches workspace branding and navigation across pre
       await expect(adminPage.locator(".admin-sidebar-brand")).toHaveText("Cloud Notebook");
       for (const width of [1440, 768, 390, 320]) {
         await page.setViewportSize({ width, height: 900 }); await adminPage.setViewportSize({ width, height: 900 });
-        if (width <= 950 && !(await page.locator(".workspace").getAttribute("class"))?.includes("show-sidebar")) await page.getByLabel("显示文件夹", { exact: true }).click();
+        if (width <= 950 && !(await page.locator(".workspace").getAttribute("class"))?.includes("show-sidebar")) await page.getByLabel("显示导航", { exact: true }).click();
         for (const dark of [false, true]) {
           for (const target of [page, adminPage]) await target.locator("html").evaluate((html, enabled) => html.classList.toggle("dark", enabled), dark);
           expect(await font(adminPage, ".admin-sidebar-brand")).toEqual(await font(page, ".brand-home-link > span:last-child"));

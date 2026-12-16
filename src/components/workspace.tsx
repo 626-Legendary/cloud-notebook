@@ -13,7 +13,7 @@ import {
   BookOpen, LibraryBig, ChevronDown, ChevronRight,
   Download, Ellipsis, FilePlus2, FileText, Folder, FolderOpen, Laptop, MoreHorizontal, NotebookPen, Pin, PinOff, Pencil,
   Check, ChevronRight as MenuChevron, LogOut, Moon, Sun, Monitor, UserRound, Save, Plus, Search, Settings, Trash2, GripVertical, PanelLeftClose,
-  PanelLeftOpen, ArrowDownWideNarrow, ListFilter, Image as ImageIcon
+  PanelLeftOpen, ArrowDownWideNarrow, ListFilter, Info, Menu, Image as ImageIcon
 } from "lucide-react";
 import {
   DndContext, DragEndEvent, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor,
@@ -25,7 +25,7 @@ import { useTheme } from "next-themes";
 import type { Folder as FolderRecord, Notebook, Page } from "@/db/schema";
 import { formatRelative } from "@/lib/time";
 import { useConfirm } from "@/components/ui/alert-dialog";
-import { useFormDialog, Modal } from "@/components/ui/dialog";
+import { useFormDialog, Modal, OperationProgress } from "@/components/ui/dialog";
 import { CloseButton } from "@/components/ui/button";
 import { FilterField } from "@/components/ui/filter-field";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -124,7 +124,7 @@ export function Workspace({ appVersion }: { appVersion: string }) {
   const settingsTriggerRef = useRef<HTMLButtonElement>(null);
   const editorRegionRef = useRef<HTMLElement>(null);
   const globalSearchInputRef = useRef<HTMLInputElement>(null);
-  const [modal, setModal] = useState<"devices" | "history" | "global-search" | "export" | null>(null);
+  const [modal, setModal] = useState<"about" | "devices" | "history" | "global-search" | "export" | null>(null);
   const [globalQuery, setGlobalQuery] = useState("");
   const [globalResults, setGlobalResults] = useState<SearchResult[]>([]);
   const [globalSearchBusy, setGlobalSearchBusy] = useState(false);
@@ -150,6 +150,8 @@ export function Workspace({ appVersion }: { appVersion: string }) {
   }
   const [showPages, setShowPages] = useState(false);
   const [showSidebar, setShowSidebar] = useState(false);
+  const [creatingPage, setCreatingPage] = useState(false);
+  const creatingPageRef = useRef(false);
   const [draggingPage, setDraggingPage] = useState<string | null>(null);
   const [sortMode, setSortMode] = useState<SortMode>("manual");
   const [folderMenuId, setFolderMenuId] = useState<string | null>(null);
@@ -580,19 +582,23 @@ export function Workspace({ appVersion }: { appVersion: string }) {
   }
 
   async function createPage() {
+    if (creatingPageRef.current) return;
     if (!notebooks.length) return setError("请先创建一个笔记本");
-    const input = await ask({
-      title: "新建页面",
-      submitLabel: "创建页面",
-      fields: [
-        { name: "title", label: "页面标题", value: "无标题", maxLength: 200 },
-        { name: "notebookId", label: "目标笔记本", value: selectedNotebook?.id ?? notebooks[0].id, options: notebooks.map((book) => ({ value: book.id, label: book.title })) }
-      ]
-    });
-    if (!input) return;
-    const targetNotebook = notebooks.find((book) => book.id === input.values.notebookId);
-    if (!targetNotebook) return setError("目标笔记本不存在");
+    creatingPageRef.current = true;
     try {
+      const input = await ask({
+        title: "新建页面",
+        submitLabel: "创建页面",
+        fields: [
+          { name: "title", label: "页面标题", value: "无标题", maxLength: 200 },
+          { name: "notebookId", label: "目标笔记本", value: selectedNotebook?.id ?? notebooks[0].id, options: notebooks.map((book) => ({ value: book.id, label: book.title })) }
+        ]
+      });
+      if (!input) return;
+      const targetNotebook = notebooks.find((book) => book.id === input.values.notebookId);
+      if (!targetNotebook) return setError("目标笔记本不存在");
+      setCreatingPage(true);
+      if (selectedPage) await flushPageEdits(selectedPage.id);
       const result = await requestJson<{ page: Page }>("/api/notebooks/" + targetNotebook.id + "/pages", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: input.values.title.trim() || "无标题" })
       });
@@ -605,6 +611,7 @@ export function Workspace({ appVersion }: { appVersion: string }) {
       setSelectedPage(result.page);
       setShowPages(false);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "无法创建页面"); }
+    finally { creatingPageRef.current = false; setCreatingPage(false); }
   }
 
   async function renamePage(page: PageItem) {
@@ -861,6 +868,7 @@ export function Workspace({ appVersion }: { appVersion: string }) {
   return (
     <main style={{ "--pages-panel-width": `${pagesPanelWidth}px` } as CSSProperties} className={`workspace ${isHome ? "notebook-home-layout" : ""} ${settings.sidebarCollapsed ? "sidebar-collapsed" : ""} ${showPages ? "show-pages" : ""} ${showSidebar ? "show-sidebar" : ""}`}>
       <LogoutProgress pending={loggingOut} />
+      <OperationProgress pending={creatingPage} title="新建页面" message="正在创建页面，请稍候…" fallbackFocusRef={editorRegionRef} />
       {conflictDialog}
       <KnowledgeDialogs autoSaveMode={settings.autoSaveMode} activePageId={selectedPage?.id} onNavigatePage={navigateKnowledgeSource} onRepaired={async (id, type) => { if (type === "page" && selectedPage?.id === id) { const { page } = await requestJson<{ page: Page }>(`/api/pages/${id}`); setSelectedPage(page); setEditorReset((value) => value + 1); } }} />
       <aside className="sidebar">
@@ -996,6 +1004,7 @@ export function Workspace({ appVersion }: { appVersion: string }) {
               </DropdownMenu.Sub>
               <DropdownMenu.Separator className="menu-separator" />
               <DropdownMenu.Item className="menu-item" onSelect={() => setModal("devices")}><Laptop size={16} />登录设备</DropdownMenu.Item>
+              <DropdownMenu.Item className="menu-item" onSelect={() => setModal("about")}><Info size={16} aria-hidden="true" />关于应用</DropdownMenu.Item>
               <DropdownMenu.Item className="menu-item" disabled={loggingOut} onSelect={() => void logout()}><LogOut size={14} />退出登录</DropdownMenu.Item>
             </DropdownMenu.Content></DropdownMenu.Portal>
           </DropdownMenu.Root>
@@ -1009,7 +1018,7 @@ export function Workspace({ appVersion }: { appVersion: string }) {
           </button>
 
           <div className="panel-heading-actions">
-            <button className="icon-button" title="新建页面" aria-label="新建页面" onClick={() => void createPage()}><FilePlus2 size={17} /></button>
+            <button className="icon-button" title="新建页面" aria-label="新建页面" disabled={creatingPage} onClick={() => void createPage()}><FilePlus2 size={17} /></button>
             <CloseButton className="mobile-pages-close" label="关闭页面列表" onClick={() => setShowPages(false)} />
           </div>
         </div>
@@ -1071,7 +1080,7 @@ export function Workspace({ appVersion }: { appVersion: string }) {
       </section>}
 
       <section className="editor-panel" ref={editorRegionRef} tabIndex={-1} aria-label="文档工作区">
-        {(knowledgeOpen || trashOpen) && <header className="editor-topbar workspace-view-topbar"><button className="icon-button mobile-nav-toggle" aria-label="显示文件夹" onClick={() => setShowSidebar(true)}><Folder size={16} /></button><button className="button-subtle" onClick={() => { if (trashOpen) setTrashOpen(false); else setKnowledgeOpen(false); }}><ArrowLeft size={16} />返回</button></header>}
+        {(knowledgeOpen || trashOpen) && <header className="editor-topbar workspace-view-topbar"><button className="icon-button mobile-nav-toggle" type="button" title="显示导航" aria-label="显示导航" onClick={() => setShowSidebar(true)}><Menu size={16} aria-hidden="true" /></button><button className="button-subtle" onClick={() => { if (trashOpen) setTrashOpen(false); else setKnowledgeOpen(false); }}><ArrowLeft size={16} />返回</button></header>}
         {trashOpen ? (      <div className="trash-workspace">
         <section className="trash-page" aria-labelledby="trash-title">
           <header className="trash-page-heading">
@@ -1081,8 +1090,9 @@ export function Workspace({ appVersion }: { appVersion: string }) {
             </div>}
           </header>
           <div className="trash-filters"><FilterField icon={<Search size={17} aria-hidden="true" />}><input type="search" aria-label="搜索垃圾箱" placeholder="搜索垃圾箱" value={trashQuery} onChange={(event) => setTrashQuery(event.target.value)} /></FilterField><FilterField icon={<ListFilter size={16} aria-hidden="true" />}><select aria-label="垃圾箱类型" value={trashType} onChange={(event) => setTrashType(event.target.value)}><option value="all">全部类型</option><option value="notebook">笔记本</option><option value="page">页面</option></select></FilterField></div>
+          {!trashItems.length && <div className="trash-list-caption" role="status">垃圾箱为空</div>}
           <div className="trash-list">
-            {!trashItems.length ? <p className="status-line">垃圾箱为空</p> : trashItems.filter((item) => (trashType === "all" || item.type === trashType) && item.title.toLowerCase().includes(trashQuery.toLowerCase())).map((item) => <div className="trash-item" key={`${item.type}:${item.id}`}>
+            {trashItems.filter((item) => (trashType === "all" || item.type === trashType) && item.title.toLowerCase().includes(trashQuery.toLowerCase())).map((item) => <div className="trash-item" key={`${item.type}:${item.id}`}>
               <div className="trash-item-info">
                 {item.type === "notebook" ? <BookOpen size={16} /> : <FileText size={16} />}
                 <div><strong>{item.title}</strong><span>{item.originalLocation}</span><small>删除于 {new Date(item.deletedAt).toLocaleString("zh-CN")} · {item.remainingDays} 天后永久删除</small></div>
@@ -1095,14 +1105,14 @@ export function Workspace({ appVersion }: { appVersion: string }) {
       </div>) : <>
 
         {!selectedPage && !knowledgeOpen && <header className="editor-topbar editor-empty-topbar">
-          <button className="icon-button mobile-nav-toggle" title="显示文件夹" aria-label="显示文件夹" onClick={() => setShowSidebar(true)}><Folder size={16} /></button>
+          <button className="icon-button mobile-nav-toggle" type="button" title="显示导航" aria-label="显示导航" onClick={() => setShowSidebar(true)}><Menu size={16} aria-hidden="true" /></button>
           {!isHome && <button className="icon-button mobile-nav-toggle" title="显示页面列表" aria-label="显示页面列表" onClick={() => setShowPages(true)}><NotebookPen size={16} /></button>}
           <div className="empty-editor-actions">
             <button className="button-subtle header-action" type="button" onClick={openGlobalSearch}><Search size={15} />全局搜索</button>
           </div>
         </header>}
         {knowledgeOpen ? <KnowledgeLibrary onImport={(file) => void importCnf(file)} /> : !selectedNotebook ? <NotebookHome notebooks={notebooks} importing={transferring} onOpen={(item) => { const notebook = notebooks.find((book) => book.id === item.id); if (notebook) void openNotebook(notebook); }} onCreate={() => { const folder = folders.find((item) => item.isDefault); if (folder) void createNotebook(folder); }} onImport={(file) => void importCnf(file)} /> : !selectedPage ? <div className="empty-state"><div><strong>{selectedNotebook ? "选择或创建页面" : "尚未选择笔记本"}</strong><p>{selectedNotebook ? "从页面列表中打开一篇笔记，或创建新页面" : "点击左侧新建笔记本开始记录"}</p>
-          {selectedNotebook && <button className="button-primary" style={{ marginTop: 15 }} onClick={() => void createPage()}><Plus size={14} />新建页面</button>}
+          {selectedNotebook && <button className="button-primary" style={{ marginTop: 15 }} disabled={creatingPage} onClick={() => void createPage()}><Plus size={14} />新建页面</button>}
           {!selectedNotebook && <button className="button-primary" style={{ marginTop: 15 }} onClick={() => {
             const folder = folders.find((item) => item.isDefault);
             if (folder) void createNotebook(folder);
@@ -1176,6 +1186,12 @@ export function Workspace({ appVersion }: { appVersion: string }) {
         </Dialog.Portal>
       </Dialog.Root>
       {cropFile && <CoverCropDialog file={cropFile} onCancel={() => setCropFile(null)} onConfirm={(file) => { setEditCoverFile(file); setEditCoverPreview(URL.createObjectURL(file)); setCoverRemoved(false); setCropFile(null); }} />}
+      {modal === "about" && <Modal title="关于应用" closeLabel="关闭关于应用" returnFocusRef={settingsTriggerRef} onClose={() => setModal(null)} footer={<button className="button-primary" type="button" onClick={() => setModal(null)}>完成</button>}>
+        <div className="modal-body flex items-center gap-3">
+          <Image src="/icon.png" alt="Cloud Notebook 标志" width={48} height={48} className="shrink-0 object-contain" />
+          <div><strong className="text-ui-heading">Cloud Notebook</strong><p className="ui-page-description">Ver {appVersion}</p></div>
+        </div>
+      </Modal>}
       {modal === "devices" && <DevicesModal onClose={() => setModal(null)} onLogout={() => void logout()} returnFocusRef={settingsTriggerRef} />}
       {modal === "history" && <Modal title="版本历史" titleId="history-title" closeLabel="关闭版本历史" fallbackFocusRef={editorRegionRef} onClose={() => setModal(null)} actions={snapshots.length > 0 && <button className="button-subtle" onClick={() => void clearHistory()}>清空全部</button>}>
           <div className="modal-body">
