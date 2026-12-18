@@ -48,7 +48,7 @@ function renderNode(node: DocNode, key: React.Key, renderCode?: (text: string, l
   const children = (node.content ?? []).map((child, index) => renderNode(child, `${String(key)}-${index}`, renderCode));
   switch (node.type) {
     case "inlineMath":
-    case "blockMath": return <MathFormula key={key} latex={typeof node.attrs?.latex === "string" ? node.attrs.latex : ""} display={node.type === "blockMath"} />;
+    case "blockMath": return <MathFormula key={key} fontSize={node.attrs?.fontSize} latex={typeof node.attrs?.latex === "string" ? node.attrs.latex : ""} display={node.type === "blockMath"} />;
     case "knowledgeReference": return <span key={key} className={`knowledge-reference${node.attrs?.unresolved ? " knowledge-reference-invalid" : ""}`} data-knowledge-reference="entry" data-entry-id={String(node.attrs?.entryId ?? "")}>@{String(node.attrs?.label ?? "失效引用")}</span>;
     case "doc": return <>{children}</>;
     case "paragraph": return <p key={key} style={safeAlignment(node.attrs?.textAlign)}>{children}</p>;

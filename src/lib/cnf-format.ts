@@ -6,6 +6,7 @@ import { documentReferences, knowledgeReferenceAttributes, normalizeKnowledgeNam
 import { documentExtensions } from "@/lib/editor-extensions";
 import { detectImage } from "@/lib/images";
 import { readZipEntries } from "@/lib/zip-reader";
+import { parseFontSize } from "@/lib/editor-font-size";
 import { isMathNode, mathSourceSchema } from "@/lib/mathematics";
 
 export const CNF_LIMITS = { compressed: 100 * 1024 * 1024, expanded: 200 * 1024 * 1024, image: 10 * 1024 * 1024, entries: 20_003 };
@@ -99,6 +100,7 @@ export function validateEditableDocument(document: Record<string, unknown>, port
     }
     if (node.type === "knowledgeReference" && !knowledgeReferenceAttributes.safeParse(node.attrs).success) throw new CnfError("知识库引用元数据无效");
     if (isMathNode(node.type) && !mathSourceSchema.safeParse((node.attrs as Record<string, unknown> | undefined)?.latex).success) throw new CnfError("公式源码无效或超过长度限制");
+    if (isMathNode(node.type) && (node.attrs as Record<string, unknown> | undefined)?.fontSize != null && parseFontSize((node.attrs as Record<string, unknown>).fontSize) === null) throw new CnfError("公式字号必须在 8–96 px 之间");
     if (node.type === "image") {
       const attrs = node.attrs as Record<string, unknown> | undefined;
       if (typeof attrs?.src !== "string" || (portableImages ? !/^assets\//.test(attrs.src) : !/^(?:\/uploads\/notes\/[0-9a-f-]{36}(?:[?#].*)?|https?:\/\/)/i.test(attrs.src))) throw new CnfError("CNF 图片必须包含在文件中，不能依赖外部地址");

@@ -29,7 +29,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { fontFamilies, resolveFontFamily } from "@/lib/editor-formatting";
 import { matchesShortcut } from "@/lib/keyboard-shortcuts";
 import { ToastViewportAnchor } from "@/components/ui/toast-provider";
-import { adjustSelectedFontSizes, DEFAULT_EDITOR_FONT_SIZE, fontSizeSteps, nextFontSize, parseFontSize, selectedFontSizeRange } from "@/lib/editor-font-size";
+import { adjustSelectedFontSizes, DEFAULT_EDITOR_FONT_SIZE, fontSizeSteps, nextFontSize, parseFontSize, selectedFontSizeRange, setSelectedFontSize } from "@/lib/editor-font-size";
 import { notify } from "@/lib/notifications";
 import { CloseButton } from "@/components/ui/button";
 import { parseMarkdownTable } from "@/lib/markdown-table";
@@ -559,7 +559,7 @@ export function PageEditor({
       notify.error("字号必须在 8–96 px 之间");
       return;
     }
-    applyAtSelection((activeEditor) => activeEditor.commands.setFontSize(`${size}px`));
+    applyAtSelection((activeEditor) => setSelectedFontSize(activeEditor, `${size}px`));
   }
 
   function applyHexColor(value: string) {
@@ -747,7 +747,7 @@ export function PageEditor({
               <PopoverContent className="format-popover">
                 <label className="format-field">自定义字号（8–96 px）<input className="control-input" type="number" min={8} max={96} defaultValue={selectedFontSize !== "mixed" ? Number.parseInt(selectedFontSize, 10) : DEFAULT_EDITOR_FONT_SIZE} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); applyFontSize((event.currentTarget as HTMLInputElement).value); } }} /></label>
                 <button className="button-outline" type="button" onClick={(event) => { const input = event.currentTarget.parentElement?.querySelector("input"); if (input) applyFontSize(input.value); }}>应用字号</button>
-                <button className="button-subtle" type="button" onClick={() => applyAtSelection((active) => active.commands.unsetFontSize())}><RotateCcw size={13} />重置字号</button>
+                <button className="button-subtle" type="button" onClick={() => applyAtSelection((active) => setSelectedFontSize(active, null))}><RotateCcw size={13} />重置字号</button>
               </PopoverContent>
             </Popover>
             <span className="toolbar-divider" role="separator" aria-orientation="vertical" />
@@ -759,12 +759,12 @@ export function PageEditor({
           </div>
           <span className="toolbar-divider" />
           <div className="toolbar-group" aria-label="文字格式">
-            <button className={`toolbar-button ${editor.isActive("superscript") ? "active" : ""}`} aria-label="上标" aria-pressed={editor.isActive("superscript")} title="上标" onMouseDown={preserveSelection} onClick={() => applyAtSelection((active) => active.chain().unsetSubscript().toggleSuperscript().run())}><Superscript size={16} /></button>
-            <button className={`toolbar-button ${editor.isActive("subscript") ? "active" : ""}`} aria-label="下标" aria-pressed={editor.isActive("subscript")} title="下标" onMouseDown={preserveSelection} onClick={() => applyAtSelection((active) => active.chain().unsetSuperscript().toggleSubscript().run())}><Subscript size={16} /></button>
             <button className={`toolbar-button ${editor.isActive("bold") ? "active" : ""}`} aria-label="加粗" aria-pressed={editor.isActive("bold")} title="加粗 (Ctrl/Cmd+B)" onMouseDown={preserveSelection} onClick={() => applyAtSelection((active) => active.chain().toggleBold().run())}><Bold size={16} /></button>
             <button className={`toolbar-button ${editor.isActive("italic") ? "active" : ""}`} aria-label="斜体" aria-pressed={editor.isActive("italic")} title="斜体 (Ctrl/Cmd+I)" onMouseDown={preserveSelection} onClick={() => applyAtSelection((active) => active.chain().toggleItalic().run())}><Italic size={16} /></button>
             <button className={`toolbar-button ${editor.isActive("underline") ? "active" : ""}`} aria-label="下划线" aria-pressed={editor.isActive("underline")} title="下划线 (Ctrl/Cmd+U)" onMouseDown={preserveSelection} onClick={() => applyAtSelection((active) => active.chain().toggleUnderline().run())}><UnderlineIcon size={16} /></button>
             <button className={`toolbar-button ${editor.isActive("strike") ? "active" : ""}`} aria-label="删除线" aria-pressed={editor.isActive("strike")} title="删除线" onMouseDown={preserveSelection} onClick={() => applyAtSelection((active) => active.chain().toggleStrike().run())}><Strikethrough size={16} /></button>
+            <button className={`toolbar-button ${editor.isActive("superscript") ? "active" : ""}`} aria-label="上标" aria-pressed={editor.isActive("superscript")} title="上标" onMouseDown={preserveSelection} onClick={() => applyAtSelection((active) => active.chain().unsetSubscript().toggleSuperscript().run())}><Superscript size={16} /></button>
+            <button className={`toolbar-button ${editor.isActive("subscript") ? "active" : ""}`} aria-label="下标" aria-pressed={editor.isActive("subscript")} title="下标" onMouseDown={preserveSelection} onClick={() => applyAtSelection((active) => active.chain().unsetSuperscript().toggleSubscript().run())}><Subscript size={16} /></button>
           </div>
           <span className="toolbar-divider" />
           <div className="toolbar-group" aria-label="文字颜色与高亮">
@@ -811,11 +811,6 @@ export function PageEditor({
           </div>
           <span className="toolbar-divider" />
           <div className="toolbar-group" aria-label="插入内容">
-            <button className="toolbar-button" aria-label="插入公式" title="插入或编辑公式" disabled={editor.isActive("codeBlock")} onMouseDown={preserveSelection} onClick={() => applyAtSelection((active) => {
-              const selection = active.state.selection;
-              const node = selection instanceof NodeSelection && isMathNode(selection.node.type.name) ? selection.node : null;
-              setMathRequest({ bookmark: selection.getBookmark(), type: node?.type.name === "blockMath" ? "blockMath" : "inlineMath", latex: node ? node.attrs.latex : active.state.doc.textBetween(selection.from, selection.to, "\n"), existing: Boolean(node) });
-            })}><Sigma size={16} /></button>
             <button className={`toolbar-button ${editor.isActive("blockquote") ? "active" : ""}`} aria-label="引用" title="引用" onMouseDown={preserveSelection} onClick={() => applyAtSelection((active) => active.chain().toggleBlockquote().run())}><Quote size={16} /></button>
             <button className={`toolbar-button ${editor.isActive("codeBlock") ? "active" : ""}`} aria-label="代码块" title="代码块" onMouseDown={preserveSelection} onClick={() => applyAtSelection((active) => active.chain().toggleCodeBlock().run())}><Code2 size={16} /></button>
             <button className="toolbar-button" aria-label="分隔线" title="分隔线" onMouseDown={preserveSelection} onClick={() => applyAtSelection((active) => active.chain().setHorizontalRule().run())}><Minus size={16} /></button>
@@ -833,6 +828,11 @@ export function PageEditor({
               if (file) void uploadImages([file]);
               event.target.value = "";
             }} /></label>
+            <button className="toolbar-button" aria-label="插入公式" title="插入或编辑公式" disabled={editor.isActive("codeBlock")} onMouseDown={preserveSelection} onClick={() => applyAtSelection((active) => {
+              const selection = active.state.selection;
+              const node = selection instanceof NodeSelection && isMathNode(selection.node.type.name) ? selection.node : null;
+              setMathRequest({ bookmark: selection.getBookmark(), type: node?.type.name === "blockMath" ? "blockMath" : "inlineMath", latex: node ? node.attrs.latex : active.state.doc.textBetween(selection.from, selection.to, "\n"), existing: Boolean(node) });
+            })}><Sigma size={16} /></button>
           </div>
           <span className="toolbar-divider" />
           {editor.isActive("table") && <>

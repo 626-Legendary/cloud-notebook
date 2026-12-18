@@ -58,6 +58,12 @@ describe("course mathematics", () => {
   });
 
   it("rejects invalid formula attributes before import while preserving invalid LaTeX as editable source", () => {
+    for (const fontSize of [7, "7px", "97px", "24em", "red", {}]) {
+      expect(() => validateEditableDocument({ type: "doc", content: [{ type: "blockMath", attrs: { latex: "a^2", fontSize } }] })).toThrow("公式字号");
+    }
+    const sized = { type: "doc", content: [{ type: "blockMath", attrs: { latex: "a^2", fontSize: "32px" } }] };
+    expect(() => validateEditableDocument(sized)).not.toThrow();
+    expect(renderToStaticMarkup(renderDocument(JSON.stringify(sized)))).toContain('font-size:32px');
     for (const latex of [null, 2, {}, "", " ", "x".repeat(MAX_MATH_SOURCE_LENGTH + 1)]) {
       expect(mathSourceSchema.safeParse(latex).success).toBe(false);
       expect(() => validateEditableDocument({ type: "doc", content: [{ type: "blockMath", attrs: { latex } }] })).toThrow("公式源码");

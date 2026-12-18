@@ -32,7 +32,11 @@ for (const resource of ["page", "entry"] as const) {
     const scope = page.locator(resource === "page" ? ".workspace > .editor-panel" : ".knowledge-dialog");
     const editor = scope.locator('.notebook-editor[contenteditable="true"]');
     const formula = editor.locator('[data-type="inline-math"]');
-    await expect(editor).toBeVisible(); await editor.press("Control+End");
+    await expect(editor).toBeVisible();
+    const order = await scope.locator(".toolbar-formatting").evaluate((toolbar) => [...toolbar.querySelectorAll("[aria-label]")].map((element) => element.getAttribute("aria-label")));
+    expect(order.indexOf("上标")).toBe(order.indexOf("删除线") + 1); expect(order.indexOf("下标")).toBe(order.indexOf("上标") + 1);
+    expect(order.indexOf("插入公式")).toBe(order.indexOf("插入图片") + 1);
+    await editor.press("Control+End");
     await scope.getByRole("button", { name: "插入公式", exact: true }).click();
     const dialog = page.locator(".math-dialog"), source = dialog.getByLabel("LaTeX 源码", { exact: true });
     await expect(source).toBeFocused();
@@ -46,6 +50,14 @@ for (const resource of ["page", "entry"] as const) {
     await expect(formula).toHaveCount(1); await expect(formula.locator(".katex")).toHaveCount(1);
     await formula.click(); await expect(source).toHaveValue("a^2"); await source.fill("a^3"); await dialog.getByRole("button", { name: "应用公式", exact: true }).click();
     await expect(formula).toHaveAttribute("data-latex", "a^3");
+    await formula.click(); await dialog.getByLabel("公式字号").selectOption("32px");
+    await expect(dialog.locator(".math-preview")).toHaveCSS("font-size", "32px");
+    await dialog.getByRole("button", { name: "应用公式", exact: true }).click();
+    await expect(formula).toHaveCSS("font-size", "32px");
+    await scope.getByRole("combobox", { name: "字号", exact: true }).selectOption("36px");
+    await expect(formula).toHaveCSS("font-size", "36px");
+    await scope.getByRole("button", { name: "增大字号", exact: true }).click(); await expect(formula).toHaveCSS("font-size", "40px");
+
     await formula.click(); await dialog.getByLabel("公式显示方式").selectOption("blockMath"); await dialog.getByRole("button", { name: "应用公式", exact: true }).click();
     await expect(formula).toHaveCount(0); await expect(editor.locator('[data-type="block-math"]')).toHaveCount(1);
     await editor.locator('[data-type="block-math"]').click(); await dialog.getByLabel("公式显示方式").selectOption("inlineMath"); await dialog.getByRole("button", { name: "应用公式", exact: true }).click();
@@ -83,14 +95,14 @@ for (const resource of ["page", "entry"] as const) {
     await open(); await expect(formula).toHaveCount(2); await expect(editor.locator('[data-type="block-math"] .katex')).toHaveCount(1);
     if (resource === "page") {
       const search = await (await page.request.get("/api/search?q=a%5E3")).json(); expect(search.results.some((item: { pageId: string }) => item.pageId === id)).toBe(true);
-      const print = await context.newPage(); await print.goto(`/print/page/${id}`); await expect(print.locator(".document-math .katex")).toHaveCount(3);
+      const print = await context.newPage(); await print.goto(`/print/page/${id}`); await expect(print.locator(".document-math .katex")).toHaveCount(3); await expect(print.locator(".document-math").first()).toHaveCSS("font-size", "40px");
       await print.emulateMedia({ media: "print" }); await print.pdf({ path: testInfo.outputPath("course-formulas.pdf"), format: "A4", printBackground: true }); await print.close();
     } else {
       await scope.getByRole("button", { name: "关闭词条", exact: true }).click(); await page.getByRole("button", { name: "打开词条：公式词条", exact: true }).click();
-      await expect(scope.locator("article .katex")).toHaveCount(3);
+      await expect(scope.locator("article .katex")).toHaveCount(3); await expect(scope.locator("article .document-math").first()).toHaveCSS("font-size", "40px");
       await page.setViewportSize({ width: 390, height: 844 });
       await expect(scope.getByRole("button", { name: "编辑词条", exact: true })).toHaveCount(0); await expect(scope.getByRole("toolbar")).toHaveCount(0);
-      await expect(scope.locator("article .katex")).toHaveCount(3);
+      await expect(scope.locator("article .katex")).toHaveCount(3); await expect(scope.locator("article .document-math").first()).toHaveCSS("font-size", "40px");
     }
   });
 }

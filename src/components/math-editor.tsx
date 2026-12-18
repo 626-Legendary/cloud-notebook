@@ -6,6 +6,7 @@ import { NodeSelection, type SelectionBookmark, type Transaction } from "@tiptap
 import { Modal } from "@/components/ui/dialog";
 import { MAX_MATH_SOURCE_LENGTH, isMathNode, mathToText, renderMath, type MathNodeType } from "@/lib/mathematics";
 import { notify } from "@/lib/notifications";
+import { fontSizeSteps, parseFontSize } from "@/lib/editor-font-size";
 import { matchesShortcut } from "@/lib/keyboard-shortcuts";
 
 export type MathEditRequest = { bookmark: SelectionBookmark; type: MathNodeType; latex: string; existing: boolean };
@@ -23,6 +24,11 @@ const templates = [
 export function MathEditor({ editor, request, readOnly, onClose }: { editor: Editor; request: MathEditRequest; readOnly: boolean; onClose: () => void }) {
   const [latex, setLatex] = useState(request.latex);
   const [type, setType] = useState(request.type);
+  const [fontSize, setFontSize] = useState(() => {
+    const selection = request.bookmark.resolve(editor.state.doc);
+    const value = selection instanceof NodeSelection ? selection.node.attrs.fontSize : editor.getAttributes("textStyle").fontSize;
+    return parseFontSize(value) === null ? "" : `${parseFontSize(value)}px`;
+  });
   const [error, setError] = useState("");
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const bookmark = useRef(request.bookmark);
@@ -50,7 +56,13 @@ export function MathEditor({ editor, request, readOnly, onClose }: { editor: Edi
       setError("原公式已发生变化，请关闭后重新打开公式"); return;
     }
     try {
-      const transaction = editor.state.tr.setSelection(selection).replaceSelectionWith(editor.schema.nodes[type].create({ latex }), false);
+      const transaction = editor.state.tr.setSelection(selection);
+      const attrs = { latex, fontSize: fontSize || null };
+      if (request.existing && selection instanceof NodeSelection && selection.node.type.name === type) {
+        transaction.setNodeMarkup(selection.from, undefined, attrs);
+        transaction.setSelection(NodeSelection.create(transaction.doc, selection.from));
+      }
+      else transaction.replaceSelectionWith(editor.schema.nodes[type].create(attrs), false);
       editor.view.dispatch(transaction.scrollIntoView());
       onClose();
     } catch { setError("当前位置不能插入此类公式，请选择正文段落后重试"); }
@@ -60,6 +72,7 @@ export function MathEditor({ editor, request, readOnly, onClose }: { editor: Edi
     footer={<><button className="button-outline" type="button" onClick={onClose}>取消</button><button className="button-primary" type="submit" form="math-form" disabled={readOnly || !preview || preview.error !== undefined}>{request.existing ? "应用公式" : "插入公式"}</button></>}>
     <form id="math-form" className="modal-body math-form" onSubmit={(event) => { event.preventDefault(); submit(); }}>
       <label className="format-field">显示方式<select className="control-input" aria-label="公式显示方式" value={type} disabled={readOnly} onChange={(event) => setType(event.target.value === "blockMath" ? "blockMath" : "inlineMath")}><option value="inlineMath">行内公式</option><option value="blockMath">独立公式</option></select></label>
+      <label className="format-field">字号<select className="control-input" aria-label="公式字号" disabled={readOnly} value={fontSize} onChange={(event) => setFontSize(event.target.value)}><option value="">跟随正文</option>{fontSizeSteps.map((size) => <option key={size} value={`${size}px`}>{size} px</option>)}{fontSize && !fontSizeSteps.some((size) => `${size}px` === fontSize) && <option value={fontSize}>{fontSize}</option>}</select></label>
       <fieldset className="math-templates" disabled={readOnly}><legend>常用模板</legend>{templates.map(([label, value]) => <button key={label} className="button-outline" type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => insertTemplate(value)}>{label}</button>)}</fieldset>
       <label className="format-field" htmlFor="math-source">LaTeX 源码</label>
       <textarea ref={inputRef} id="math-source" className="control-input math-source" value={latex} readOnly={readOnly} maxLength={MAX_MATH_SOURCE_LENGTH} rows={5} spellCheck={false} aria-describedby="math-help math-error" onChange={(event) => { setLatex(event.target.value); setError(""); }} onKeyDown={(event) => {
@@ -70,7 +83,7 @@ export function MathEditor({ editor, request, readOnly, onClose }: { editor: Edi
         try { await navigator.clipboard.writeText(mathToText(latex, type === "blockMath")); notify.success("已复制公式源码"); }
         catch { notify.error("无法复制公式源码"); }
       }}>复制 LaTeX</button></div>
-      <div className="math-preview" aria-label="公式预览">{preview?.html !== undefined ? <div className="document-math" dangerouslySetInnerHTML={{ __html: preview.html }} /> : <span className="status-line">{preview ? "请检查公式源码" : "输入公式后显示预览"}</span>}</div>
+      <div className="math-preview" style={fontSize ? { fontSize } : undefined} aria-label="公式预览">{preview?.html !== undefined ? <div className="document-math" dangerouslySetInnerHTML={{ __html: preview.html }} /> : <span className="status-line">{preview ? "请检查公式源码" : "输入公式后显示预览"}</span>}</div>
       <p id="math-error" className="math-editor-error" role="status">{error || (preview?.error ? `公式无法解析：${preview.error}` : "")}</p>
     </form>
   </Modal>;

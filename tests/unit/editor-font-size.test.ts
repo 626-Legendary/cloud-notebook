@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { Schema } from "@tiptap/pm/model";
-import { EditorState, TextSelection } from "@tiptap/pm/state";
+import { EditorState, TextSelection, NodeSelection } from "@tiptap/pm/state";
 import {
   createFontSizeAdjustment,
   DEFAULT_EDITOR_FONT_SIZE,
@@ -14,8 +14,10 @@ import {
 const schema = new Schema({
   nodes: {
     doc: { content: "block+" },
-    paragraph: { group: "block", content: "text*" },
-    heading: { group: "block", content: "text*", attrs: { level: { default: 1 } } },
+    paragraph: { group: "block", content: "inline*" },
+    heading: { group: "block", content: "inline*", attrs: { level: { default: 1 } } },
+    inlineMath: { group: "inline", inline: true, atom: true, attrs: { latex: {}, fontSize: { default: null } } },
+    blockMath: { group: "block", atom: true, attrs: { latex: {}, fontSize: { default: null } } },
     text: { group: "inline" }
   },
   marks: {
@@ -139,6 +141,24 @@ describe("font size adjustment", () => {
     expect(selected.doc.toJSON()).toEqual(before);
     const css = readFileSync(new URL("../../src/app/globals.css", import.meta.url), "utf8");
     expect(css).toContain(`--document-font-size: ${DEFAULT_EDITOR_FONT_SIZE}px;`);
+  });
+
+  it("reads and adjusts selected inline and block formulas without changing their source", () => {
+    const doc = schema.nodeFromJSON({ type: "doc", content: [
+      { type: "paragraph", content: [{ type: "inlineMath", attrs: { latex: "a^2", fontSize: "32px" } }] },
+      { type: "blockMath", attrs: { latex: "x_i" } }
+    ] });
+    let state = EditorState.create({ schema, doc });
+    state = state.apply(state.tr.setSelection(NodeSelection.create(doc, 1)));
+    expect(selectedFontSizeRange(state)).toEqual({ minimum: 32, maximum: 32 });
+    state = state.apply(createFontSizeAdjustment(state, 1)!);
+    expect(state.doc.firstChild?.firstChild?.attrs).toEqual({ latex: "a^2", fontSize: "36px" });
+    expect(state.selection).toBeInstanceOf(NodeSelection);
+    expect(state.selection.from).toBe(1);
+    state = state.apply(state.tr.setSelection(NodeSelection.create(state.doc, 3)));
+    expect(selectedFontSizeRange(state)).toEqual({ minimum: 18, maximum: 18 });
+    state = state.apply(createFontSizeAdjustment(state, -1)!);
+    expect(state.doc.lastChild?.attrs).toEqual({ latex: "x_i", fontSize: "16px" });
   });
 
   it("uses inherited sizes at empty headings and honors pending input marks", () => {

@@ -18,7 +18,7 @@ export function nativeDocument(assetId: string) {
     ] },
     { type: "image", attrs: { assetId, src: `/uploads/notes/${assetId}`, alt: "嵌入图片", title: "图片标题", width: 160, height: 86, alignment: "center", displayWidth: 70 } },
     { type: "paragraph", content: [{ ...text("旧文档行内代码"), marks: [{ type: "code" }] }] },
-    { type: "paragraph", content: [text("平方 "), { type: "inlineMath", attrs: { latex: "a^2+b^2=c^2" } }, { ...text("2"), marks: [{ type: "superscript" }] }, { ...text("i"), marks: [{ type: "subscript" }] }] },
-    { type: "blockMath", attrs: { latex: "\\begin{aligned} f(x)&=x^2 \\\\ f'(x)&=2x \\end{aligned}" } }
+    { type: "paragraph", content: [text("平方 "), { type: "inlineMath", attrs: { latex: "a^2+b^2=c^2", fontSize: "32px" } }, { ...text("2"), marks: [{ type: "superscript" }] }, { ...text("i"), marks: [{ type: "subscript" }] }] },
+    { type: "blockMath", attrs: { fontSize: "28px", latex: "\\begin{aligned} f(x)&=x^2 \\\\ f'(x)&=2x \\end{aligned}" } }
   ] };
 }
