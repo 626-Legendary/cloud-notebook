@@ -16,6 +16,26 @@ import TableRow from "@tiptap/extension-table-row";
 import TableCell from "@tiptap/extension-table-cell";
 import TableHeader from "@tiptap/extension-table-header";
 import { resolveFontFamily } from "@/lib/editor-formatting";
+import Superscript from "@tiptap/extension-superscript";
+import Subscript from "@tiptap/extension-subscript";
+import { DocumentInlineMath, DocumentBlockMath } from "@/lib/editor-mathematics";
+import { TrailingNode } from "@tiptap/extensions";
+import { Plugin } from "@tiptap/pm/state";
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+
+// The upstream plugin also appends on selection-only transactions. Reading a
+// document must not create a draft or write, especially with a final math block.
+const EditableTrailingNode = TrailingNode.extend({
+  addProseMirrorPlugins() {
+    return (this.parent?.() ?? []).map((plugin) => new Plugin({
+      ...plugin.spec,
+      appendTransaction: (transactions, oldState, state) => {
+        if (!this.editor.isEditable || !transactions.some((transaction) => transaction.docChanged)) return null;
+        return plugin.spec.appendTransaction?.call(plugin, transactions, oldState, state);
+      },
+    }));
+  },
+}).configure({ notAfter: ["codeBlock"] });
 
 const LegacyCode = Code.extend({
   addKeyboardShortcuts: () => ({}),
@@ -45,12 +65,17 @@ const assetImage = Image.extend({
 
 
 /** Shared by the live editor and native archive compatibility validation. */
-export function documentExtensions(interactiveCode = false) {
+export function documentExtensions(interactiveCode = false, onMathClick?: (node: ProseMirrorNode, pos: number) => void) {
   return [
-      StarterKit.configure({ code: false, link: false, underline: false, ...(interactiveCode ? { codeBlock: false as const, trailingNode: { notAfter: ["codeBlock"] } } : {}) }),
+      StarterKit.configure({ code: false, link: false, underline: false, ...(interactiveCode ? { codeBlock: false as const, trailingNode: false as const } : {}) }),
+      ...(interactiveCode ? [EditableTrailingNode] : []),
       LegacyCode,
       KnowledgeReference,
       Underline,
+      Superscript,
+      Subscript,
+      DocumentInlineMath.configure({ onClick: onMathClick }),
+      DocumentBlockMath.configure({ onClick: onMathClick }),
       TextStyle,
       Color,
       FontFamily.extend({

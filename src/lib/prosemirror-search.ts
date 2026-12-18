@@ -1,10 +1,17 @@
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+import { isMathNode } from "@/lib/mathematics";
+
+export type SearchMatch = { from: number; to: number; node?: boolean };
 
 export function findTextRanges(doc: ProseMirrorNode, query: string) {
   if (!query) return [];
-  const matches: { from: number; to: number }[] = [];
+  const matches: SearchMatch[] = [];
   const needle = query.toLocaleLowerCase();
   doc.descendants((block, blockPos) => {
+    if (isMathNode(block.type.name)) {
+      if (typeof block.attrs.latex === "string" && block.attrs.latex.toLocaleLowerCase().includes(needle)) matches.push({ from: blockPos, to: blockPos + block.nodeSize, node: true });
+      return false;
+    }
     if (!block.isTextblock) return;
     let text = "";
     const ranges: { start: number; end: number; from: number }[] = [];
@@ -32,5 +39,5 @@ export function findTextRanges(doc: ProseMirrorNode, query: string) {
       index = normalized.indexOf(needle, index + Math.max(needle.length, 1));
     }
   });
-  return matches;
+  return matches.sort((a, b) => a.from - b.from);
 }

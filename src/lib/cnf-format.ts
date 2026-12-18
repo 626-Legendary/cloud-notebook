@@ -6,6 +6,7 @@ import { documentReferences, knowledgeReferenceAttributes, normalizeKnowledgeNam
 import { documentExtensions } from "@/lib/editor-extensions";
 import { detectImage } from "@/lib/images";
 import { readZipEntries } from "@/lib/zip-reader";
+import { isMathNode, mathSourceSchema } from "@/lib/mathematics";
 
 export const CNF_LIMITS = { compressed: 100 * 1024 * 1024, expanded: 200 * 1024 * 1024, image: 10 * 1024 * 1024, entries: 20_003 };
 export class CnfError extends Error {
@@ -40,7 +41,7 @@ const assetSchema = z.object({
 export const cnfManifestSchema = z.object({
   format: z.literal("cloud-notebook-file"), formatVersion: z.literal(2), scope: z.enum(["notebook", "page", "knowledge"]),
   applicationVersion: z.string().min(1).max(40), exportedAt: timestamp, notebookId: uuid,
-  compatibility: z.object({ editor: z.literal("tiptap-json"), schemaVersion: z.literal(2), assets: z.literal("relative-v1") }).strict(),
+  compatibility: z.object({ editor: z.literal("tiptap-json"), schemaVersion: z.literal(3), assets: z.literal("relative-v1") }).strict(),
   notebookSha256: digest, knowledgeSha256: digest, pageCount: z.number().int().nonnegative(), snapshotCount: z.number().int().nonnegative(),
   assets: z.array(assetSchema).max(20_000)
 }).strict();
@@ -53,7 +54,8 @@ export function mapDocumentAssets(document: unknown, resolve: (value: string, ke
   let count = 0;
   const visit = (value: unknown, depth: number, inAttrs: boolean, key = ""): unknown => {
     if (depth > 100 || ++count > 500_000) throw new CnfError("正文嵌套层级或节点数量超过上限");
-    if (typeof value === "string") return inAttrs ? resolve(value, key) : value;
+    // Formula source is opaque text, including strings that resemble image paths.
+    if (typeof value === "string") return inAttrs && key !== "latex" ? resolve(value, key) : value;
     if (Array.isArray(value)) return value.map((item) => visit(item, depth + 1, inAttrs));
     if (!value || typeof value !== "object") return value;
     return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, visit(item, depth + 1, inAttrs || name === "attrs", name)]));
@@ -96,6 +98,7 @@ export function validateEditableDocument(document: Record<string, unknown>, port
       if (attrs.colwidth != null && (!Array.isArray(attrs.colwidth) || attrs.colwidth.length !== (attrs.colspan ?? 1) || attrs.colwidth.some((width: unknown) => typeof width !== "number" || !Number.isFinite(width) || width < 0 || width > 100_000))) throw new CnfError("表格列宽属性无效");
     }
     if (node.type === "knowledgeReference" && !knowledgeReferenceAttributes.safeParse(node.attrs).success) throw new CnfError("知识库引用元数据无效");
+    if (isMathNode(node.type) && !mathSourceSchema.safeParse((node.attrs as Record<string, unknown> | undefined)?.latex).success) throw new CnfError("公式源码无效或超过长度限制");
     if (node.type === "image") {
       const attrs = node.attrs as Record<string, unknown> | undefined;
       if (typeof attrs?.src !== "string" || (portableImages ? !/^assets\//.test(attrs.src) : !/^(?:\/uploads\/notes\/[0-9a-f-]{36}(?:[?#].*)?|https?:\/\/)/i.test(attrs.src))) throw new CnfError("CNF 图片必须包含在文件中，不能依赖外部地址");

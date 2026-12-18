@@ -10,7 +10,8 @@ const state=vi.hoisted(()=>({sqlite:undefined as unknown as Database.Database,fi
 vi.mock("@/db",()=>({get sqlite(){return state.sqlite;},get db(){return drizzle(state.sqlite);},get databaseFile(){return state.file;},nowIso:()=>new Date().toISOString()}));
 import { createUserExport } from "@/lib/export";
 import { restoreUserArchive } from "@/lib/restore";
-import { createEntry, getEntry, listEntries, checkReferences } from "@/lib/knowledge";
+import { createEntry, getEntry, listEntries, checkReferences, updateEntry } from "@/lib/knowledge";
+import { readZipEntries } from "@/lib/zip-reader";
 let directory: string,owner: string,other: string,pageId: string,entryId: string;
 const root=process.cwd(),image=fs.readFileSync("tests/fixtures/cover.png"),now="2026-11-18T00:00:00.000Z";
 beforeEach(()=>{
@@ -27,6 +28,22 @@ it("administrator user archive restores knowledge, aliases, references and image
  const bytes=await archive(),result=await restoreUserArchive(other,bytes);expect(result.entries).toBe(1);expect(result.pages).toBe(1);
  const entry=listEntries(other)[0];expect(entry.id).not.toBe(entryId);expect(entry.aliases).toEqual(["Backup"]);expect(checkReferences(other).statistics.validReferences).toBe(1);
  const content=JSON.parse(getEntry(other,entry.id).content);const asset=content.content[0].attrs.assetId;expect(fs.readFileSync(path.join(directory,`data/uploads/notes/${asset}.png`))).toEqual(image);
+});
+
+it("preserves editable formulas in user JSON and knowledge bodies and includes them in auxiliary Markdown", async () => {
+  const content = { type: "doc", content: [
+    { type: "paragraph", content: [{ type: "inlineMath", attrs: { latex: "a^2" } }, { type: "text", text: "i", marks: [{ type: "subscript" }] }] },
+    { type: "blockMath", attrs: { latex: "\\int_0^1 x\\,dx" } },
+  ] };
+  updateEntry(owner, entryId, { version: 1, content });
+  state.sqlite.prepare("UPDATE pages SET content=? WHERE id=?").run(JSON.stringify(content), pageId);
+  const bytes = await archive(), files = await readZipEntries(bytes, 10_000_000, 10_000_000, 100);
+  const markdown = [...files].find(([name]) => name.endsWith(".md"))?.[1].toString();
+  expect(markdown).toContain("$a^2$"); expect(markdown).toContain("$$\n\\int_0^1 x\\,dx\n$$"); expect(markdown).toContain("<sub>i</sub>");
+  await restoreUserArchive(other, bytes);
+  expect(JSON.parse(getEntry(other, listEntries(other)[0].id).content)).toEqual(content);
+  const page = state.sqlite.prepare("SELECT content FROM pages WHERE user_id=?").get(other) as { content: string };
+  expect(JSON.parse(page.content)).toEqual(content);
 });
 it("name conflicts roll back the whole user restore and remove all newly written files",async()=>{
  const bytes=await archive();createEntry(other,{title:"冲突名称",aliases:["Backup"]});const before=fs.readdirSync(path.join(directory,"data/uploads/notes"));

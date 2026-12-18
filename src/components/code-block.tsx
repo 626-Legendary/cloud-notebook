@@ -22,11 +22,11 @@ function CopyCode({ text }: { text: string }) {
   }}><Copy size={14} />复制代码</button>;
 }
 
-function EditableCodeBlock({ node, updateAttributes }: NodeViewProps) {
+function EditableCodeBlock({ node, updateAttributes, editor }: NodeViewProps) {
   const language = typeof node.attrs.language === "string" ? node.attrs.language : "";
   return <NodeViewWrapper className="document-code-block">
     <div className="code-block-toolbar" contentEditable={false}>
-      <select className="control-input" aria-label="代码语言" value={language} onChange={(event) => updateAttributes({ language: event.target.value || null })}>
+      <select className="control-input" aria-label="代码语言" value={language} onChange={(event) => { if (editor.isEditable) updateAttributes({ language: event.target.value || null }); }}>
         {languages.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         {language && !languages.some(([value]) => value === language) && <option value={language}>{language}</option>}
       </select>

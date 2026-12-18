@@ -1,3 +1,5 @@
+import { mathToText } from "@/lib/mathematics";
+
 function markdownFromNode(node: unknown): string {
   if (!node || typeof node !== "object") return "";
   const value = node as { type?: string; text?: string; content?: unknown[]; attrs?: Record<string, unknown>; marks?: { type: string; attrs?: Record<string, unknown> }[] };
@@ -8,11 +10,15 @@ function markdownFromNode(node: unknown): string {
       if (mark.type === "italic") text = `_${text}_`;
       if (mark.type === "strike") text = `~~${text}~~`;
       if (mark.type === "code") text = `\`${text}\``;
+      if (mark.type === "superscript") text = `<sup>${text}</sup>`;
+      if (mark.type === "subscript") text = `<sub>${text}</sub>`;
     }
     return text;
   }
   const children = (value.content ?? []).map(markdownFromNode).join("");
   switch (value.type) {
+    case "inlineMath": return mathToText(String(value.attrs?.latex ?? ""));
+    case "blockMath": return `${mathToText(String(value.attrs?.latex ?? ""), true)}\n\n`;
     case "heading": return `${"#".repeat(Number(value.attrs?.level ?? 1))} ${children}\n\n`;
     case "paragraph": return `${children}\n\n`;
     case "bulletList": return children;

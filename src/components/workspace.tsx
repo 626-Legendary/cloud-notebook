@@ -1135,7 +1135,7 @@ export function Workspace({ appVersion }: { appVersion: string }) {
           <header className="trash-page-heading">
             <div className="trash-page-title"><h1 id="trash-title" className="ui-page-title"><Trash2 size={24} aria-hidden="true" />垃圾箱</h1><p className="ui-page-description">已删除的内容保留 7 天</p></div>
             {trashItems.length > 0 && <div className="trash-header-actions">
-              <button className="button-subtle destructive" type="button" onClick={() => void emptyTrash()}>清空垃圾箱</button>
+              <button className="button-danger" type="button" onClick={() => void emptyTrash()}>清空垃圾箱</button>
             </div>}
           </header>
           <div className="trash-filters"><FilterField icon={<Search size={17} aria-hidden="true" />}><input type="search" aria-label="搜索垃圾箱" placeholder="搜索垃圾箱" value={trashQuery} onChange={(event) => setTrashQuery(event.target.value)} /></FilterField><FilterField icon={<ListFilter size={16} aria-hidden="true" />}><select aria-label="垃圾箱类型" value={trashType} onChange={(event) => setTrashType(event.target.value)}><option value="all">全部类型</option><option value="notebook">笔记本</option><option value="page">页面</option></select></FilterField></div>

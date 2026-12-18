@@ -10,6 +10,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { AlertDialogProvider } from "@/components/ui/alert-dialog";
 import { FormDialogProvider } from "@/components/ui/dialog";
 import { ToastProvider } from "@/components/ui/toast-provider";
+import "katex/dist/katex.min.css";
 import "./globals.css";
 import { editorFontVariables } from "./fonts";
 

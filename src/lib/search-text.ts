@@ -1,3 +1,5 @@
+import { isMathNode } from "@/lib/mathematics";
+
 export function extractSearchableText(content: string): string {
   let document: unknown;
   try {
@@ -12,7 +14,8 @@ export function extractSearchableText(content: string): string {
       for (const child of node) visit(child);
       return;
     }
-    const value = node as { type?: unknown; text?: unknown; content?: unknown; attrs?: { label?: unknown } };
+    const value = node as { type?: unknown; text?: unknown; content?: unknown; attrs?: { label?: unknown; latex?: unknown } };
+    if (isMathNode(value.type) && typeof value.attrs?.latex === "string") parts.push(` ${value.attrs.latex} `);
     if (value.type === "knowledgeReference" && typeof value.attrs?.label === "string") parts.push(value.attrs.label);
     if (typeof value.text === "string") parts.push(value.text);
     if (value.content !== undefined) {

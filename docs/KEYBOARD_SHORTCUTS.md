@@ -8,11 +8,14 @@
 | 全局搜索 | Ctrl/Cmd+Shift+F | 工作区内，未打开其他模态框时 |
 | 插入链接 | Ctrl/Cmd+K | 正文或工具栏内，排除输入框和弹窗 |
 | 保存页面 | Ctrl/Cmd+S | 编辑文档时，排除模态框 |
+| 编辑选中公式 | Enter / F2 | 桌面正文中选中了整个公式节点时 |
+| 应用公式 | Ctrl/Cmd+Enter | 公式弹窗源码框，排除输入法组合期间 |
 | 折叠／展开侧栏 | Ctrl/Cmd+\ | 工作区内，排除正在输入的表单控件 |
 
 参考 [Tiptap 链接扩展的 Mod-K 建议](https://tiptap.dev/docs/editor/extensions/marks/link) 与 [VS Code 的跨文件搜索约定](https://code.visualstudio.com/docs/reference/default-keybindings)。
 
 不得重新引入同时命中搜索与链接的旧组合 Ctrl/Cmd+Shift+K。
+手机阅读模式的标题与正文只读，不响应格式化、链接插入、粘贴或拖入写入；保留选择、复制与阅读导航。宽度切换不重建编辑器，桌面已有未保存修改仍由原保存队列处理。公式快捷输入只转换本次新输入，代码块、行内代码、转义美元符号不触发，既有正文不会自动扫描或转换。
 匹配逻辑集中在 `src/lib/keyboard-shortcuts.ts`：精确匹配 Shift，忽略 Alt、同时按 Ctrl 与 Cmd、输入法组合及已处理的事件。正文以外的浏览器快捷键不被链接命令抢占。
 
 版本历史、导出、全局搜索、登录设备和关于应用复用共享 `Modal`：Tab／Shift+Tab 留在当前弹窗，Esc 只关闭最上层；关闭后返回发起控件，发起控件因页面恢复或导航被替换时返回文档工作区。菜单打开的登录设备和关于应用返回账号与设置按钮。弹窗打开时不切换后台侧栏或再打开全局搜索；忙碌状态保留禁止关闭约束。焦点和嵌套确认回归见 `tests/e2e/ui-consistency.spec.ts`。

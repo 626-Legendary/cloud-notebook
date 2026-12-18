@@ -5,7 +5,7 @@
     "email": "zhangzexiang626@gmail.com",
     "url": "https://notebook.zexiangzhang.com"
   },
-  "version": "1.1.1216",
+  "version": "1.2.0.1",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -33,6 +33,9 @@
     "@tiptap/extension-highlight": "^3.32.0",
     "@tiptap/extension-image": "^3.32.0",
     "@tiptap/extension-link": "^3.32.0",
+    "@tiptap/extension-mathematics": "3.32.0",
+    "@tiptap/extension-subscript": "3.32.0",
+    "@tiptap/extension-superscript": "3.32.0",
     "@tiptap/extension-table": "^3.32.0",
     "@tiptap/extension-table-cell": "^3.32.0",
     "@tiptap/extension-table-header": "^3.32.0",
@@ -48,6 +51,7 @@
     "better-sqlite3": "^11.8.1",
     "drizzle-orm": "^0.45.4",
     "jose": "^5.9.6",
+    "katex": "0.16.47",
     "lowlight": "3.3.0",
     "lucide-react": "1.22.0",
     "next": "^16.4.2",

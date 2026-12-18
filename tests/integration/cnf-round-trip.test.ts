@@ -43,6 +43,9 @@ it("round-trips all rich nodes, metadata, history, trash and one deduplicated co
   const exported = await exportNotebookCnf(owner, notebookId);
   expect(exported.filename).toBe("完整原生笔记本.cnf");
   const before = await parseCnf(exported.bytes);
+  expect(before.manifest.compatibility.schemaVersion).toBe(3);
+  expect(JSON.stringify(before.notebook.pages[0].content)).toContain("inlineMath");
+  expect(JSON.stringify(before.notebook.snapshots[0].content)).toContain("blockMath");
   expect(before.manifest.assets).toHaveLength(1);
   expect(JSON.stringify(before.notebook)).not.toContain(owner);
   expect(JSON.stringify(before.manifest)).not.toContain("password");
@@ -72,6 +75,19 @@ it("preserves the UI order when pages have identical sorting values and timestam
   expect(archive.notebook.pages.map((page) => ({ title: page.title }))).toEqual(original);
   const imported = await importNotebookCnf(other, exported.bytes);
   expect(state.sqlite.prepare("SELECT title FROM pages WHERE notebook_id=? ORDER BY sort_order,created_at").all(imported.id)).toEqual(original);
+});
+
+it("keeps formula source opaque when it resembles upload URLs or portable asset paths", async () => {
+  const content = { type: "doc", content: [
+    { type: "paragraph", content: [{ type: "inlineMath", attrs: { latex: `/uploads/notes/${assetId}` } }] },
+    { type: "blockMath", attrs: { latex: "assets/not-an-image" } },
+  ] };
+  state.sqlite.prepare("UPDATE pages SET content=? WHERE id=?").run(JSON.stringify(content), firstPage);
+  const exported = await exportNotebookCnf(owner, notebookId);
+  const imported = await importNotebookCnf(other, exported.bytes);
+  const after = await parseCnf((await exportNotebookCnf(other, imported.id)).bytes);
+  expect(after.notebook.pages[0].content).toEqual(content);
+  expect(after.notebook.coverAssetId).not.toBe(assetId);
 });
 
 it("rejects cross-user exports, missing assets and mismatched asset identifiers without a partial archive", async () => {

@@ -117,7 +117,7 @@ test("all presets remain usable on desktop, tablet and mobile with transient UI"
     for (const width of [1440, 768, 390]) {
       await page.setViewportSize({ width, height: 900 });
       await expect(page.locator(".notebook-editor")).toBeVisible();
-      for (const selector of [".editor-topbar-navigation-row", ".toolbar-wrapper"]) {
+      for (const selector of width > 600 ? [".editor-topbar-navigation-row", ".toolbar-wrapper"] : [".editor-topbar-navigation-row"]) {
         expect(await page.locator(selector).evaluate((element) => element.scrollWidth <= element.clientWidth), selector).toBe(true);
       }
       if (width > 600) {
@@ -129,7 +129,7 @@ test("all presets remain usable on desktop, tablet and mobile with transient UI"
       const popover = (await page.locator(".page-find-bar").boundingBox())!;
       expect(popover.x).toBeGreaterThanOrEqual(0); expect(popover.x + popover.width).toBeLessThanOrEqual(width + 1);
       await page.getByLabel("关闭搜索", { exact: true }).click();
-      } else { await expect(page.locator(".toolbar-formatting")).not.toBeVisible(); }
+      } else { await expect(page.getByRole("toolbar")).toHaveCount(0); await expect(page.locator('.notebook-editor[contenteditable="false"]')).toBeVisible(); }
       await page.evaluate(() => window.dispatchEvent(new CustomEvent("cloud-notebook:notification", { detail: { type: "info", message: "界面字号提示", id: "typography", duration: 60000 } })));
       await expect(page.locator(".app-toast > span")).toHaveCSS("font-size", `${presets[preset][1]}px`);
       await page.screenshot({ path: testInfo.outputPath(`${preset}-${width}.png`) });

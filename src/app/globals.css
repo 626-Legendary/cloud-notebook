@@ -1925,6 +1925,29 @@ label[aria-disabled="true"] {
   padding: 17px 18px;
 }
 
+.math-dialog { width: min(calc(100vw - 32px), 680px); display: flex; flex-direction: column; overflow: hidden; }
+.math-dialog > .modal-header, .math-dialog > .modal-footer { flex-shrink: 0; }
+.math-form { overflow-y: auto; min-height: 0; display: grid; gap: 12px; font-size: var(--ui-secondary); }
+.math-templates { display: flex; flex-wrap: wrap; gap: 6px; border: 0; padding: 0; margin: 0; min-width: 0; }
+.math-templates legend { margin-bottom: 8px; }
+.math-templates button { font-size: var(--ui-secondary); }
+.math-source { font-family: monospace; resize: vertical; min-height: 100px; }
+.math-preview-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.math-preview { min-height: 80px; min-width: 0; padding: 12px; overflow-x: auto; border: 1px solid hsl(var(--border)); border-radius: 8px; background: var(--paper-surface); font-size: var(--document-font-size); }
+.math-editor-error { min-height: 1.5em; margin: 0; overflow-wrap: anywhere; font-size: var(--ui-caption); color: var(--ui-text-danger); }
+.math-form .status-line { margin: 0; }
+.document-math, .tiptap-mathematics-render { color: inherit; max-width: 100%; }
+.document-math-block, .tiptap-mathematics-render[data-type="block-math"] { display: block; overflow-x: auto; margin-block: 1em; }
+.tiptap-mathematics-render[data-type="inline-math"] { display: inline-block; vertical-align: middle; overflow-x: auto; }
+.notebook-editor .document-math .katex, .notebook-editor .tiptap-mathematics-render .katex, .prose-print .document-math .katex, .math-preview .katex { font-size: 1em; }
+.notebook-editor[contenteditable="true"] .tiptap-mathematics-render { cursor: pointer; }
+.notebook-editor[contenteditable="true"] .tiptap-mathematics-render:hover { background: hsl(var(--accent)); }
+.tiptap-mathematics-render.ProseMirror-selectednode { outline: 2px solid var(--focus-ring); }
+.math-error, .inline-math-error, .block-math-error { color: var(--ui-text-danger); white-space: pre-wrap; overflow-wrap: anywhere; }
+@media print {
+  .document-math-block { break-inside: avoid; overflow: visible; }
+}
+
 .global-search-dialog {
   width: min(calc(100vw - 32px), 680px);
 }
@@ -3844,7 +3867,10 @@ small:not(:where(.notebook-editor *, .prose-print *)), .form-dialog-field small 
 .workspace-view-topbar .button-subtle { display: inline-flex; align-items: center; gap: 6px; }
 @media (max-width: 650px) { .trash-workspace { padding: 16px 16px 24px; } }
 
-@media (max-width: 600px) { .toolbar-formatting { display: none; } }
+@media (max-width: 600px), (hover: none) and (pointer: coarse) and (max-height: 600px) {
+  .toolbar-wrapper, .bubble-menu, .notebook-editor .code-block-toolbar { display: none; }
+  .title-input[readonly] { cursor: text; }
+}
 
 .editor-content-wrap > .notebook-editor { flex: 1 1 auto; min-height: 0; width: 100%; }
 .editor-content-wrap > div:has(> .notebook-editor) { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
