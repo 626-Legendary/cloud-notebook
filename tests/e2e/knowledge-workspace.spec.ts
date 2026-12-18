@@ -40,7 +40,9 @@ test("knowledge previews, shared editor, aliases, cycle navigation, backlinks an
   const search = page.getByLabel("搜索知识库", { exact: true }); await search.fill("Operating System"); await expect(page.locator(".knowledge-entry-row")).toHaveCount(1);
   await search.fill("末尾全文检索"); await expect(page.locator(".knowledge-entry-row")).toHaveCount(1); await expect(page.locator(".knowledge-entry-row")).toContainText("操作系统新名");
   await page.setViewportSize({ width: 390, height: 844 }); await page.locator(".knowledge-entry-row").click(); await expect(modal).toBeVisible(); expect((await modal.boundingBox())!.width).toBeLessThanOrEqual(390);
-  await expect(page.locator(".knowledge-dialog").getByRole("button", { name: "编辑词条", exact: true })).toHaveCSS("display", /^(inline-)?flex$/); await page.screenshot({ path: testInfo.outputPath("knowledge-mobile.png") });
+  await expect(modal.getByRole("button", { name: "编辑词条", exact: true })).toHaveCount(0);
+  await expect(modal.getByRole("toolbar")).toHaveCount(0); await expect(modal.locator(".notebook-editor")).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("knowledge-mobile.png") });
 });
 
 test("manual @ mentions preserve email/code/paste/IME and create only on explicit confirmation", async ({ page, baseURL }) => {

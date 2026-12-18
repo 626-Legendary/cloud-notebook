@@ -1,6 +1,7 @@
 import React from "react";
 import Image from "next/image";
 import { isSafeFontFamily, resolveFontFamily } from "@/lib/editor-formatting";
+import { MathFormula } from "@/components/math-formula";
 
 const safeImagePath = /^\/uploads\/notes\/[0-9a-f-]{36}$/i;
 const safeColor = /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\)|hsla?\([\d\s.,%]+\))$/i;
@@ -28,6 +29,8 @@ function renderNode(node: DocNode, key: React.Key, renderCode?: (text: string, l
       else if (mark.type === "italic") output = <em key={`${String(key)}-i`}>{output}</em>;
       else if (mark.type === "underline") output = <u key={`${String(key)}-u`}>{output}</u>;
       else if (mark.type === "strike") output = <s key={`${String(key)}-s`}>{output}</s>;
+      else if (mark.type === "superscript") output = <sup key={`${String(key)}-sup`}>{output}</sup>;
+      else if (mark.type === "subscript") output = <sub key={`${String(key)}-sub`}>{output}</sub>;
       else if (mark.type === "code") output = <code key={`${String(key)}-c`}>{output}</code>;
       else if (mark.type === "link") {
         const href = safeHref(mark.attrs?.href);
@@ -44,6 +47,8 @@ function renderNode(node: DocNode, key: React.Key, renderCode?: (text: string, l
   }
   const children = (node.content ?? []).map((child, index) => renderNode(child, `${String(key)}-${index}`, renderCode));
   switch (node.type) {
+    case "inlineMath":
+    case "blockMath": return <MathFormula key={key} latex={typeof node.attrs?.latex === "string" ? node.attrs.latex : ""} display={node.type === "blockMath"} />;
     case "knowledgeReference": return <span key={key} className={`knowledge-reference${node.attrs?.unresolved ? " knowledge-reference-invalid" : ""}`} data-knowledge-reference="entry" data-entry-id={String(node.attrs?.entryId ?? "")}>@{String(node.attrs?.label ?? "失效引用")}</span>;
     case "doc": return <>{children}</>;
     case "paragraph": return <p key={key} style={safeAlignment(node.attrs?.textAlign)}>{children}</p>;

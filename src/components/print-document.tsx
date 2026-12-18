@@ -1,9 +1,32 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 export function PrintDocument({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState("");
+  useEffect(() => {
+    const originalSizes = new Map<HTMLElement, string>();
+    const restore = () => {
+      for (const [element, size] of originalSizes) element.style.fontSize = size;
+      originalSizes.clear();
+    };
+    const fitFormulas = () => {
+      restore();
+      // beforeprint runs after print CSS is applied, so use the actual paper width.
+      for (const element of document.querySelectorAll<HTMLElement>(".prose-print .document-math")) {
+        const formula = element.querySelector<HTMLElement>(".katex");
+        if (!formula) continue;
+        const available = element.classList.contains("document-math-block") ? element.clientWidth : element.parentElement?.clientWidth ?? 0;
+        const width = Math.max(formula.scrollWidth, formula.getBoundingClientRect().width);
+        if (available <= 1 || width <= available) continue;
+        originalSizes.set(element, element.style.fontSize);
+        element.style.fontSize = `${parseFloat(getComputedStyle(element).fontSize) * (available - 1) / width}px`;
+      }
+    };
+    window.addEventListener("beforeprint", fitFormulas);
+    window.addEventListener("afterprint", restore);
+    return () => { window.removeEventListener("beforeprint", fitFormulas); window.removeEventListener("afterprint", restore); restore(); };
+  }, []);
   async function print() {
     setError("");
     try {

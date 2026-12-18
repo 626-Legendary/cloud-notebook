@@ -8,7 +8,7 @@ import type { Editor as TiptapEditor } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { BubbleMenu } from "@tiptap/react/menus";
-import { TextSelection, type SelectionBookmark, type Transaction } from "@tiptap/pm/state";
+import { NodeSelection, TextSelection, type SelectionBookmark, type Transaction } from "@tiptap/pm/state";
 import { EditableCode } from "@/components/code-block";
 import { documentExtensions } from "@/lib/editor-extensions";
 import { selectedTableWidth, MAX_TABLE_COLUMNS } from "@/lib/table-limit";
@@ -19,7 +19,7 @@ import {
   Bold, Eraser, CheckCircle2, ChevronRight, Clock3, Code2,
   Menu, Highlighter, ImagePlus, Italic, Link2, List, ListOrdered, LoaderCircle, NotebookPen,
   Minus, Palette, Quote, Redo2, Rows3, Columns3, Table2, Trash2, Strikethrough, Underline as UnderlineIcon,
-  Undo2, FileDown, RotateCcw, Image as ImageIcon, Save, Search, ChevronUp, ChevronDown
+  Undo2, FileDown, RotateCcw, Image as ImageIcon, Save, Search, ChevronUp, ChevronDown, Sigma, Superscript, Subscript
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Page } from "@/db/schema";
@@ -33,7 +33,10 @@ import { adjustSelectedFontSizes, DEFAULT_EDITOR_FONT_SIZE, fontSizeSteps, nextF
 import { notify } from "@/lib/notifications";
 import { CloseButton } from "@/components/ui/button";
 import { parseMarkdownTable } from "@/lib/markdown-table";
-import { findTextRanges } from "@/lib/prosemirror-search";
+import { findTextRanges, type SearchMatch } from "@/lib/prosemirror-search";
+import { isMathNode, parsePastedMath } from "@/lib/mathematics";
+import { MathEditor, type MathEditRequest } from "@/components/math-editor";
+import { useDocumentReadOnly } from "@/components/use-document-read-only";
 import { autoSaveDelay } from "@/lib/auto-save";
 import { serializePageSave, registerPageFlush, waitForPageSaves } from "@/lib/page-save-queue";
 import { breadcrumbTitle } from "@/lib/display-title";
@@ -53,7 +56,7 @@ type PageData = Pick<Page, "id" | "title" | "content" | "version" | "updatedAt">
 const bubbleMenuOptions = { placement: "top" as const, offset: 8 };
 function shouldShowBubbleMenu({ editor }: { editor: TiptapEditor }) {
   const selection = editor.state.selection;
-  return selection instanceof TextSelection && !selection.empty;
+  return editor.isEditable && selection instanceof TextSelection && !selection.empty;
 }
 const textColors = [
   ["黑色", "#222222"], ["灰色", "#6B7280"], ["红色", "#DC2626"], ["橙色", "#EA580C"],
@@ -89,7 +92,7 @@ const pageFindExtension = Extension.create({
 
 function createFindDecorations(doc: ProseMirrorNode, query: string) {
   const ranges = findTextRanges(doc, query);
-  return DecorationSet.create(doc, ranges.map(({ from, to }) => Decoration.inline(from, to, { class: "page-find-match" })));
+  return DecorationSet.create(doc, ranges.map(({ from, to, node }) => node ? Decoration.node(from, to, { class: "page-find-match" }) : Decoration.inline(from, to, { class: "page-find-match" })));
 }
 
 export function PageEditor({
@@ -115,6 +118,8 @@ export function PageEditor({
   const panelRef = useRef<HTMLDivElement>(null);
   const confirm = useConfirm();
   const ask = useFormDialog();
+  const readOnly = useDocumentReadOnly();
+  const [mathRequest, setMathRequest] = useState<MathEditRequest | null>(null);
   const [status, setStatus] = useState<SaveState>("saved");
   const [message, setMessage] = useState("");
   const [imageBusy, setImageBusy] = useState(false);
@@ -124,7 +129,7 @@ export function PageEditor({
   const [tableColumns, setTableColumns] = useState(3);
   const [findOpen, setFindOpen] = useState(false);
   const [findQuery, setFindQuery] = useState("");
-  const [findMatches, setFindMatches] = useState<{ from: number; to: number }[]>([]);
+  const [findMatches, setFindMatches] = useState<SearchMatch[]>([]);
   const [activeFindMatch, setActiveFindMatch] = useState(0);
   const findInputRef = useRef<HTMLInputElement>(null);
   const [conflictDismissed, setConflictDismissed] = useState(false);
@@ -161,11 +166,17 @@ export function PageEditor({
   // Workspace keys this component by page ID and explicit restore revision.
   // Saving updates the page prop, but must not replace the live editor content.
   const [initialDocument] = useState(() => ({
-    extensions: [...documentExtensions(true), EditableCode, knowledgeNodeViews, pageFindExtension],
+    extensions: [...documentExtensions(true, (node, pos) => {
+      const active = editorRef.current;
+      if (!active?.isEditable || !isMathNode(node.type.name)) return;
+      active.commands.setNodeSelection(pos);
+      setMathRequest({ bookmark: active.state.selection.getBookmark(), type: node.type.name, latex: node.attrs.latex, existing: true });
+    }), EditableCode, knowledgeNodeViews, pageFindExtension],
     content: JSON.parse(page.content)
   }));
   const editor = useEditor({
     immediatelyRender: false,
+    editable: !readOnly,
     extensions: initialDocument.extensions,
     content: initialDocument.content,
     editorProps: {
@@ -175,7 +186,24 @@ export function PageEditor({
         return true;
       },
       attributes: { class: "notebook-editor", "aria-label": resourceType === "entry" ? "词条正文" : "笔记正文" },
+      handleKeyDown: (_view, event) => {
+        const active = editorRef.current;
+        if (!active) return false;
+        if (!active.isEditable) {
+          const navigation = /^(Arrow\w+|Home|End|PageUp|PageDown|Tab|Escape|Shift|Control|Meta|Alt|F\d+)$/;
+          if (navigation.test(event.key) || ((event.ctrlKey || event.metaKey) && ["a", "c", "f"].includes(event.key.toLowerCase()))) return false;
+          event.preventDefault(); return true;
+        }
+        const selection = active.state.selection;
+        if ((event.key === "Enter" || event.key === "F2") && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && !event.isComposing && selection instanceof NodeSelection && isMathNode(selection.node.type.name)) {
+          event.preventDefault();
+          setMathRequest({ bookmark: selection.getBookmark(), type: selection.node.type.name, latex: selection.node.attrs.latex, existing: true });
+          return true;
+        }
+        return false;
+      },
       handlePaste: (_view, event) => {
+        if (!editorRef.current?.isEditable) return false;
         const files = Array.from(event.clipboardData?.files ?? []).filter((item) => item.type.startsWith("image/"));
         if (files.length) {
           event.preventDefault();
@@ -183,12 +211,18 @@ export function PageEditor({
           return true;
         }
         const markdown = event.clipboardData?.getData("text/markdown") || event.clipboardData?.getData("text/plain") || "";
+        const active = editorRef.current;
+        if (active && !active.isActive("codeBlock") && !active.isActive("code") && !event.clipboardData?.getData("text/html")) {
+          const math = parsePastedMath(markdown);
+          if (math) { event.preventDefault(); return active.commands.insertContent(math); }
+        }
         const tableRows = parseMarkdownTable(markdown);
         if (!tableRows) return false;
         event.preventDefault();
         return insertPastedTable(_view, tableRows);
       },
       handleDrop: (_view, event) => {
+        if (!editorRef.current?.isEditable) return false;
         const files = Array.from(event.dataTransfer?.files ?? []).filter((item) => item.type.startsWith("image/"));
         if (!files.length) return false;
         event.preventDefault();
@@ -210,6 +244,9 @@ export function PageEditor({
   useEffect(() => {
     editorRef.current = editor;
   }, [editor]);
+  useEffect(() => {
+    if (editor) editor.setEditable(!readOnly, false);
+  }, [editor, readOnly]);
   useEffect(() => {
     const title = titleInputRef.current;
     if (!title) return;
@@ -331,7 +368,7 @@ export function PageEditor({
     const refreshMatches = () => {
       const matches = findTextRanges(editor.state.doc, findQuery);
       setFindMatches((current) => current.length === matches.length &&
-        current.every((item, index) => item.from === matches[index]?.from && item.to === matches[index]?.to)
+        current.every((item, index) => item.from === matches[index]?.from && item.to === matches[index]?.to && item.node === matches[index]?.node)
         ? current : matches);
     };
     editor.view.dispatch(editor.state.tr.setMeta(findPluginKey, findQuery));
@@ -344,7 +381,8 @@ export function PageEditor({
     if (!editor || !findMatches.length) return;
     const next = (activeFindMatch + direction + findMatches.length) % findMatches.length;
     setActiveFindMatch(next);
-    editor.commands.setTextSelection(findMatches[next]);
+    if (findMatches[next].node) editor.commands.setNodeSelection(findMatches[next].from);
+    else editor.commands.setTextSelection(findMatches[next]);
     editor.commands.scrollIntoView();
     findInputRef.current?.focus();
   }
@@ -368,7 +406,7 @@ export function PageEditor({
     if (dirtyRef.current) scheduleSave();
   }, [scheduleSave]);
   useEffect(() => {
-    if (!editor || draftCheckedRef.current) return;
+    if (!editor || readOnly || draftCheckedRef.current) return;
     draftCheckedRef.current = true;
     const savedDraft = localStorage.getItem(`cloud-notebook-draft:${documentKey}`);
     if (savedDraft && editor) {
@@ -392,7 +430,7 @@ export function PageEditor({
         localStorage.removeItem(`cloud-notebook-draft:${documentKey}`);
       }
     }
-  }, [confirm, editor, page.id, documentKey, scheduleSave, updateStatus]);
+  }, [confirm, editor, page.id, documentKey, readOnly, scheduleSave, updateStatus]);
 
   useEffect(() => {
     function onKeyDown(event: globalThis.KeyboardEvent) {
@@ -406,12 +444,12 @@ export function PageEditor({
       }
       const scoped = editorRef.current?.isFocused || target?.closest(".toolbar-wrapper, .page-find-bar");
       if (!scoped || target?.closest(".format-popover")) return;
-      if (matchesShortcut(event, "f")) {
+      if (editorRef.current?.isEditable && matchesShortcut(event, "f")) {
         event.preventDefault();
         setFindOpen(true);
         return;
       }
-      if (matchesShortcut(event, "k") && !target?.closest("input, textarea, select")) {
+      if (editorRef.current?.isEditable && matchesShortcut(event, "k") && !target?.closest("input, textarea, select")) {
         event.preventDefault();
         const activeEditor = editorRef.current;
         if (activeEditor) selectionRef.current = {
@@ -433,7 +471,7 @@ export function PageEditor({
 
   async function uploadImages(files: File[]) {
     const activeEditor = editorRef.current;
-    if (!activeEditor) return;
+    if (!activeEditor?.isEditable) return;
     setImageBusy(true);
     setMessage("");
     try {
@@ -503,7 +541,7 @@ export function PageEditor({
   }
 
   function applyAtSelection(action: (activeEditor: TiptapEditor) => void) {
-    if (!editor) return;
+    if (!editor?.isEditable) return;
     const { from, to, node } = selectionRef.current;
     try {
       if (node) editor.commands.setNodeSelection(from);
@@ -623,7 +661,7 @@ export function PageEditor({
   if (!editor) return <WorkspaceLoading />;
 
   return (
-    <div className="editor-panel" ref={panelRef}>
+    <div className="editor-panel" data-reading={readOnly} ref={panelRef}>
       <header className="editor-topbar">
         <div className="editor-topbar-navigation-row">
           <div className="editor-navigation">
@@ -645,9 +683,9 @@ export function PageEditor({
             {status === "dirty" ? <Clock3 size={15} /> : null}
             {status === "conflict" ? <AlertTriangle size={15} /> : null}
             {status === "error" ? <AlertCircle size={15} /> : null}
-            {status === "saved" ? "已保存" : status === "saving" ? "正在保存..." : status === "dirty" ? "尚未保存" : status === "conflict" ? "版本冲突" : "保存失败"}
+            {status === "saved" ? (readOnly ? "阅读模式" : "已保存") : status === "saving" ? "正在保存..." : status === "dirty" ? "尚未保存" : status === "conflict" ? "版本冲突" : "保存失败"}
           </span>
-          {resourceType === "page" && <button className="button-subtle header-action" type="button" aria-label="保存" title="保存 (Ctrl/Cmd+S)" aria-keyshortcuts="Control+s Meta+s" disabled={status === "saved" || status === "saving" || status === "conflict"} onClick={() => void saveRef.current()}><Save size={15} /><span className="header-action-label">保存</span></button>}
+          {resourceType === "page" && !readOnly && <button className="button-subtle header-action" type="button" aria-label="保存" title="保存 (Ctrl/Cmd+S)" aria-keyshortcuts="Control+s Meta+s" disabled={status === "saved" || status === "saving" || status === "conflict"} onClick={() => void saveRef.current()}><Save size={15} /><span className="header-action-label">保存</span></button>}
           {resourceType === "entry" && status === "error" && <button className="button-subtle" onClick={() => void saveRef.current()}>重试</button>}
           {status === "conflict" && <button className="button-subtle" onClick={() => setConflictDismissed(false)}>处理冲突</button>}
           {resourceType === "page" && <button className="button-subtle header-action" title="版本历史" onClick={onOpenHistory}><Clock3 size={15} /><span className="header-action-label">历史</span></button>}
@@ -656,7 +694,7 @@ export function PageEditor({
         </div>
         </div>
       </header>
-      <div className="toolbar-wrapper" role="toolbar" aria-label="文档格式工具">
+      {!readOnly && <div className="toolbar-wrapper" role="toolbar" aria-label="文档格式工具">
         <div className="toolbar-row formatting-toolbar">
           <div className="toolbar-formatting">
           <div className="toolbar-group" aria-label="历史记录">
@@ -721,6 +759,8 @@ export function PageEditor({
           </div>
           <span className="toolbar-divider" />
           <div className="toolbar-group" aria-label="文字格式">
+            <button className={`toolbar-button ${editor.isActive("superscript") ? "active" : ""}`} aria-label="上标" aria-pressed={editor.isActive("superscript")} title="上标" onMouseDown={preserveSelection} onClick={() => applyAtSelection((active) => active.chain().unsetSubscript().toggleSuperscript().run())}><Superscript size={16} /></button>
+            <button className={`toolbar-button ${editor.isActive("subscript") ? "active" : ""}`} aria-label="下标" aria-pressed={editor.isActive("subscript")} title="下标" onMouseDown={preserveSelection} onClick={() => applyAtSelection((active) => active.chain().unsetSuperscript().toggleSubscript().run())}><Subscript size={16} /></button>
             <button className={`toolbar-button ${editor.isActive("bold") ? "active" : ""}`} aria-label="加粗" aria-pressed={editor.isActive("bold")} title="加粗 (Ctrl/Cmd+B)" onMouseDown={preserveSelection} onClick={() => applyAtSelection((active) => active.chain().toggleBold().run())}><Bold size={16} /></button>
             <button className={`toolbar-button ${editor.isActive("italic") ? "active" : ""}`} aria-label="斜体" aria-pressed={editor.isActive("italic")} title="斜体 (Ctrl/Cmd+I)" onMouseDown={preserveSelection} onClick={() => applyAtSelection((active) => active.chain().toggleItalic().run())}><Italic size={16} /></button>
             <button className={`toolbar-button ${editor.isActive("underline") ? "active" : ""}`} aria-label="下划线" aria-pressed={editor.isActive("underline")} title="下划线 (Ctrl/Cmd+U)" onMouseDown={preserveSelection} onClick={() => applyAtSelection((active) => active.chain().toggleUnderline().run())}><UnderlineIcon size={16} /></button>
@@ -771,6 +811,11 @@ export function PageEditor({
           </div>
           <span className="toolbar-divider" />
           <div className="toolbar-group" aria-label="插入内容">
+            <button className="toolbar-button" aria-label="插入公式" title="插入或编辑公式" disabled={editor.isActive("codeBlock")} onMouseDown={preserveSelection} onClick={() => applyAtSelection((active) => {
+              const selection = active.state.selection;
+              const node = selection instanceof NodeSelection && isMathNode(selection.node.type.name) ? selection.node : null;
+              setMathRequest({ bookmark: selection.getBookmark(), type: node?.type.name === "blockMath" ? "blockMath" : "inlineMath", latex: node ? node.attrs.latex : active.state.doc.textBetween(selection.from, selection.to, "\n"), existing: Boolean(node) });
+            })}><Sigma size={16} /></button>
             <button className={`toolbar-button ${editor.isActive("blockquote") ? "active" : ""}`} aria-label="引用" title="引用" onMouseDown={preserveSelection} onClick={() => applyAtSelection((active) => active.chain().toggleBlockquote().run())}><Quote size={16} /></button>
             <button className={`toolbar-button ${editor.isActive("codeBlock") ? "active" : ""}`} aria-label="代码块" title="代码块" onMouseDown={preserveSelection} onClick={() => applyAtSelection((active) => active.chain().toggleCodeBlock().run())}><Code2 size={16} /></button>
             <button className="toolbar-button" aria-label="分隔线" title="分隔线" onMouseDown={preserveSelection} onClick={() => applyAtSelection((active) => active.chain().setHorizontalRule().run())}><Minus size={16} /></button>
@@ -809,7 +854,7 @@ export function PageEditor({
           <label className="image-width-control">宽度 <input aria-label="图片宽度" type="range" min="20" max="100" step="5" value={imageAttributes?.displayWidth ?? 100} onPointerDown={rememberSelection} onChange={(event) => applyAtSelection((active) => active.commands.updateAttributes("image", { displayWidth: Number(event.target.value) }))} /> {imageAttributes?.displayWidth ?? 100}%</label>
           <button className="button-subtle" onMouseDown={preserveSelection} onClick={() => applyAtSelection((active) => active.commands.updateAttributes("image", { alignment: "left", displayWidth: 100 }))}>重置</button>
         </div>}
-      </div>
+      </div>}
       {message && status !== "conflict" && <div className="editor-inline-error" role="alert">{message}</div>}
       {status === "conflict" && !conflictDismissed && <section className="conflict-toast" role="alertdialog" aria-labelledby="conflict-title" aria-describedby="conflict-description">
         <div className="conflict-toast-heading"><AlertTriangle size={19} /><strong id="conflict-title">检测到版本冲突</strong><CloseButton label="收起冲突提示" title="稍后处理" onClick={() => setConflictDismissed(true)} /></div>
@@ -822,18 +867,18 @@ export function PageEditor({
       <div className="editor-scroll">
         <ToastViewportAnchor />
         <div className="editor-content-wrap">
-          <textarea ref={titleInputRef} rows={1} maxLength={resourceType === "entry" ? 120 : 200} className="title-input" placeholder={resourceType === "entry" ? "词条名称" : "无标题笔记"} defaultValue={page.title} onChange={(event) => { resizeTitle(event.currentTarget); changeTitle(event.target.value); }} onKeyDown={(event) => {
+          <textarea ref={titleInputRef} rows={1} readOnly={readOnly} maxLength={resourceType === "entry" ? 120 : 200} className="title-input" placeholder={resourceType === "entry" ? "词条名称" : "无标题笔记"} defaultValue={page.title} onChange={(event) => { resizeTitle(event.currentTarget); changeTitle(event.target.value); }} onKeyDown={(event) => {
             if (event.key === "Enter") {
               event.preventDefault();
               editor.commands.focus();
             }
           }} aria-label={resourceType === "entry" ? "词条名称" : "页面标题"} />
           <EditorContent editor={editor} />
-          <KnowledgeMentions editor={editor} currentEntryId={resourceType === "entry" ? page.id : undefined} />
+          {!readOnly && <KnowledgeMentions editor={editor} currentEntryId={resourceType === "entry" ? page.id : undefined} />}
           {imageBusy && <div className="status-line">正在上传图片...</div>}
         </div>
       </div>
-      {<BubbleMenu editor={editor} shouldShow={shouldShowBubbleMenu} options={bubbleMenuOptions}>
+      {!readOnly && <BubbleMenu editor={editor} shouldShow={shouldShowBubbleMenu} options={bubbleMenuOptions}>
         <div className="bubble-menu">
           <button className={editor.isActive("bold") ? "active" : ""} aria-label="加粗" title="加粗" onMouseDown={preserveSelection} onClick={() => applyAtSelection((active) => active.chain().toggleBold().run())}><Bold size={15} /></button>
           <button className={editor.isActive("italic") ? "active" : ""} aria-label="斜体" title="斜体" onMouseDown={preserveSelection} onClick={() => applyAtSelection((active) => active.chain().toggleItalic().run())}><Italic size={15} /></button>
@@ -858,6 +903,7 @@ export function PageEditor({
           </Popover>
         </div>
       </BubbleMenu>}
+      {mathRequest && <MathEditor editor={editor} request={mathRequest} readOnly={readOnly} onClose={() => setMathRequest(null)} />}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 # Cloud Notebook File（CNF）
 
-`.cnf` 是用户可见的原生导入导出扩展名，用于转移单页面、笔记本或完整知识库，保留可编辑正文及实际图片；不是 PDF 或整站数据库备份。当前实现为 ZIP 容器，`formatVersion=2`、`compatibility.schemaVersion=2`，下文简称 CNF2。
+`.cnf` 是用户可见的原生导入导出扩展名，用于转移单页面、笔记本或完整知识库，保留可编辑正文及实际图片；不是 PDF 或整站数据库备份。当前实现为 ZIP 容器，`formatVersion=2`、`compatibility.schemaVersion=3`，下文简称 CNF2。
 
 ## 开发阶段演进原则
 
@@ -38,12 +38,12 @@
 | applicationVersion | 导出端 APP_VERSION，未配置时为当前代码默认版本 |
 | exportedAt | ISO 8601 导出时间 |
 | notebookId | 源笔记本的便携标识，仅用于文件内部关联 |
-| compatibility | editor=tiptap-json、schemaVersion=2、assets=relative-v1 |
+| compatibility | editor=tiptap-json、schemaVersion=3、assets=relative-v1 |
 | notebookSha256 / knowledgeSha256 | 两个 JSON 文件原始字节的 SHA-256 |
 | pageCount / snapshotCount | 页面及历史版本数量 |
 | assets | 每个资源的标识、相对路径、MIME、名称、字节数、创建时间与 SHA-256 |
 
-`notebook.json` 保存标题、封面资源引用、排序、置顶与创建／更新时间，以及 pages 和 snapshots。页面包含完整的 Tiptap JSON 对象、标题、顺序、源并发版本、置顶、时间与软删除信息。正文不转换成 HTML 或 Markdown，也不通过编辑器重新序列化；保留字体、字号、颜色、高亮、列表、标题、对齐、链接、代码、表格和所有已支持的图片属性。
+`notebook.json` 保存标题、封面资源引用、排序、置顶与创建／更新时间，以及 pages 和 snapshots。页面包含完整的 Tiptap JSON 对象、标题、顺序、源并发版本、置顶、时间与软删除信息。正文不转换成 HTML 或 Markdown，也不通过编辑器重新序列化；保留字体、字号、颜色、高亮、上下标、列表、标题、对齐、链接、代码、表格、公式源码和所有已支持的图片属性。
 
 笔记本导出包含全部页面（含垃圾箱页面）和当时仍保留的历史版本；页面导出仅包含所选页面及其历史。knowledge.json 保存打包词条的名称、别名、完整正文和时间。当前 Schema 仍要求 `tags`、`pageTags`、`tagIds` 字段，新导出均为空数组；解析器会校验这些字段，但导入不写入标签。它们是移除标签后尚存的文件结构占位，不代表标签功能或历史兼容需求。若专项简化，按上文同步调整导入导出及测试，不影响管理员 ZIP。页面／笔记本只打包这些正文和快照直接引用的有效词条及其实际图片，不递归展开词条之间的引用。缺失或未打包目标保留原节点 ID／文字，导入后显示失效，供手动修复。
 
@@ -60,6 +60,8 @@
 - 字体以现有 CSS 变量／字体名保存，不重复打包字体二进制；目标安装应支持相同字体集合，否则依照现有字体回退显示。
 - 原始 JSON 不裁剪未知字段。导出可携带原始节点或属性；导入使用与编辑器相同的扩展 Schema 检查。不认识的节点、标记、属性或额外元字段会明确拒绝整个导入，避免打开编辑后被编辑器悄悄丢弃。后续扩展应同步共享 Schema 或提升兼容版本。
 - 不导出密码、JWT、会话、密钥、用户 ID／用户名、当前导出范围以外的笔记本或管理员审计。
+
+新增公式能力使用 `inlineMath`／`blockMath` 节点及 `attrs.latex` 字符串，源码长度由 `MAX_MATH_SOURCE_LENGTH`（`src/lib/mathematics.ts`）维护；不打包渲染 HTML 或公式截图；源码作为纯文本保留，不参与附件 URL／便携路径重写。语法暂时不完整的 LaTeX 原样保留并可编辑，非字符串、空白或超长源码拒绝导入。容器版本仍为 2，正文兼容标识升至 3，当前解析器明确拒绝 schemaVersion=2；按开发阶段约定不增加旧文件转换器。现有数据库正文和快照无需迁移；包含新公式节点的文档不能降级到不支持公式的编辑器继续编辑。管理员 ZIP 容器版本保持不变，使用同一正文 Schema 校验。
 
 ## 校验与失败处理
 

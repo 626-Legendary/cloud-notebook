@@ -111,8 +111,11 @@ for (const resource of ["page", "entry"] as const) {
     }
     for (const width of [390, 320]) {
       await page.setViewportSize({ width, height: 900 }); await expect(toolbar).toBeHidden();
-      await editor.locator("h2").click(); await editor.press("Control+Shift+r");
-      await expect(editor.locator("h2")).toHaveCSS("text-align", "right"); await expectAlignment("right");
+      const reader = scope.locator('.notebook-editor[contenteditable="false"]');
+      await expect(reader).toBeVisible();
+      await reader.locator("h2").click(); await reader.press("Control+Shift+r");
+      await expect(reader.locator("h2")).toHaveCSS("text-align", "center");
+      await expect(scope.getByRole("toolbar")).toHaveCount(0);
     }
   });
 }

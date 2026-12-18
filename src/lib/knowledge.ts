@@ -56,7 +56,7 @@ export function validateKnowledgeContent(userId: string, value: unknown, selfId?
   let refs, previousRefs;
   try {
     refs = documentReferences(document); previousRefs = previous ? documentReferences(previous) : [];
-    if (selfId) validateEditableDocument(document as Record<string, unknown>, false);
+    validateEditableDocument(document as Record<string, unknown>, false);
   } catch (error) { throw new KnowledgeError(error instanceof Error ? error.message : "正文结构无效"); }
   // Existing unresolved references survive editing/deletion/import. Never authorize by a supplied owner ID.
   for (const ref of refs) {
